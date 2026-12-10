@@ -35,8 +35,12 @@ Cara pakai:
      — **wajib diisi** agar user isolir tetap mendapat IP (sama seperti profil normal).
    Nilai disimpan ke profil `ISOLIR` di router.
 
+> Saat **hapus masa aktif / perpanjang**, user yang sedang `ISOLIR` otomatis dikembalikan ke profil normalnya:
+> dari penanda `;prof=` (atau `original_profile=` format lama). Bila tidak tercatat, dipakai `DEFAULT_PROFILE`
+> (atau profil non-ISOLIR terbanyak di router).
+>
 > User tanpa `expire=` di comment **tidak disentuh**.
-> Profile `ISOLIR` harus ada di router (aplikasi mengelola `rate-limit`-nya dari dashboard).
+> Profile `ISOLIR` harus ada di router (aplikasi mengelola `rate-limit`/pool/gateway-nya dari dashboard).
 
 ## Kebutuhan
 
