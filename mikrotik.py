@@ -179,19 +179,43 @@ def reset_password(user_id, new_password):
         api.get_resource("/ppp/secret").set(id=user_id, password=new_password)
 
 
+def _interface_traffic_map(api):
+    """Peta nama-user -> (rx_byte, tx_byte) dari interface dinamis PPP.
+
+    /ppp/active tidak mengisi bytes-in/out di RouterOS 6.x, jadi trafik
+    diambil dari /interface (mis. <pppoe-tone1> -> user 'tone1').
+    """
+    traffic = {}
+    for it in api.get_resource("/interface").get():
+        nm = it.get("name", "")
+        if nm.startswith("<") and nm.endswith(">"):
+            inner = nm[1:-1]
+            key = inner.split("-", 1)[1] if "-" in inner else inner
+            try:
+                rx = int(it.get("rx-byte") or 0)
+                tx = int(it.get("tx-byte") or 0)
+            except (TypeError, ValueError):
+                rx = tx = 0
+            traffic[key] = (rx, tx)
+    return traffic
+
+
 def list_active_sessions():
     with api_connection() as api:
         active = api.get_resource("/ppp/active").get()
+        traffic = _interface_traffic_map(api)
         sessions = []
         for a in active:
             row = _row(a)
-            row["name"] = a.get("name", "")
+            name = a.get("name", "")
+            rx, tx = traffic.get(name, (0, 0))
+            row["name"] = name
             row["service"] = a.get("service", "")
             row["address"] = a.get("address", "")
             row["uptime"] = a.get("uptime", "")
             row["caller_id"] = a.get("caller-id", "")
-            row["bytes_in"] = a.get("bytes-in", "")
-            row["bytes_out"] = a.get("bytes-out", "")
+            row["rx_byte"] = rx   # data masuk ke router = upload client
+            row["tx_byte"] = tx   # data keluar ke client = download client
             sessions.append(row)
         return sessions
 

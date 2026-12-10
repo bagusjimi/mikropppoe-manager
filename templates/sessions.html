@@ -8,7 +8,7 @@
   <div class="panel">
     <table>
       <thead>
-        <tr><th>User</th><th>Service</th><th>IP Address</th><th>Uptime</th><th>Traffic Masuk</th><th>Traffic Keluar</th><th style="text-align:right">Aksi</th></tr>
+        <tr><th>User</th><th>Service</th><th>IP Address</th><th>Uptime</th><th>⬇ Download</th><th>⬆ Upload</th><th style="text-align:right">Aksi</th></tr>
       </thead>
       <tbody id="session-body"></tbody>
     </table>
@@ -29,8 +29,8 @@
             <td><span class="pill blue">${esc(s.service)}</span></td>
             <td>${s.address || "–"}</td>
             <td>${s.uptime || "–"}</td>
-            <td>${fmtBytes(s.bytes_in)}</td>
-            <td>${fmtBytes(s.bytes_out)}</td>
+            <td>${fmtBytes(s.tx_byte)}</td>
+            <td>${fmtBytes(s.rx_byte)}</td>
             <td style="text-align:right"><button class="btn small danger" onclick="kick('${s.id}','${esc(s.name)}')">✂ Putuskan</button></td>
           </tr>`).join("");
       }
