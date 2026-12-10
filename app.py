@@ -354,4 +354,9 @@ def api_set_isolir_profile():
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "5000"))
+    if os.environ.get("OPEN_BROWSER", "0") == "1":
+        import threading
+        import webbrowser
+
+        threading.Timer(1.5, lambda: webbrowser.open(f"http://localhost:{port}/")).start()
     app.run(host="0.0.0.0", port=port, debug=False)

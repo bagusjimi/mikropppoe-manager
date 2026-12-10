@@ -67,7 +67,20 @@ cp .env.example .env
 > Catatan: bila tidak memakai `.env`, variabel bisa di-set langsung sebagai
 > environment variable dengan nama yang sama.
 
-## Menjalankan
+## Menjalankan di Windows (paling mudah)
+
+1. Install **Python 3** dari <https://www.python.org/downloads/> — saat instalasi **centang “Add Python to PATH”**.
+2. Unduh proyek ini (klik **Code → Download ZIP**, ekstrak) atau `git clone`.
+3. **Klik dua kali `start.bat`**. Pertama kali dijalankan, skrip otomatis:
+   - membuat `venv` dan memasang dependency,
+   - menyalin `.env.example` → `.env` lalu membuka Notepad untuk mengisi kredensial router.
+4. Setelah `.env` diisi, jalankan lagi `start.bat`. Browser otomatis terbuka di **http://localhost:5000**.
+5. Menghentikan server: tutup jendela CMD atau tekan `Ctrl+C`.
+
+> Ganti port: `set PORT=8080` lalu jalankan `start.bat`.
+> Jika perintah `python` membuka Microsoft Store, install Python dari python.org dan centang “Add to PATH”.
+
+## Menjalankan (Linux/macOS/CLI)
 
 ```bash
 python app.py
