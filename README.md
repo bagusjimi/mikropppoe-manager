@@ -46,8 +46,31 @@ Cara pakai:
 ## Kebutuhan
 
 - Python 3.8+
-- RouterOS dengan service **API** aktif (port `8728`, atau forward dari penyedia).
+- RouterOS **6.44 atau lebih baru** (6.4x, 6.49.x, dan semua **7.x**) — lihat
+  [Kompatibilitas RouterOS](#kompatibilitas-routeros).
+- Service **API** di router aktif (port `8728`, atau hasil forward dari penyedia):
   `ip service set api disabled=no`
+
+## Kompatibilitas RouterOS
+
+Aplikasi ini **kontroler tipis** — hanya memakai resource API standar, jadi kompatibel dengan
+**RouterOS 6.44 ke atas**, termasuk semua **7.x**. Teruji pada **RouterOS 6.47.9**.
+
+| Fitur | Resource yang dipakai |
+|---|---|
+| Manajemen user PPPoE (CRUD, aktif/nonaktif, reset password) | `/ppp secret` |
+| Profile & rate-limit (termasuk profil `ISOLIR`) | `/ppp profile` |
+| Sesi aktif (daftar, trafik, putus sesi) | `/ppp active`, `/interface` |
+| Agent isolir otomatis (script + scheduler) | `/system script`, `/system scheduler` |
+
+**Kenapa minimal 6.44?** Script isolir yang dipasang di router menggunakan sintaks
+**dictionary + operator `->`** (mis. `$ml->["jan"]`), yang baru tersedia sejak **RouterOS 6.44**.
+
+Catatan tambahan:
+- Di RouterOS **6.x**, `/ppp active` **tidak mengisi** kolom `bytes-in/bytes-out`, sehingga aplikasi
+  menghitung trafik sesi dari `/interface` (sudah ditangani di kode — tab **Sesi** tetap menampilkan trafik).
+- Di **7.x** pastikan service `api` aktif (bukan hanya `api-ssl`), lalu sesuaikan `ROUTER_API_PORT` bila perlu.
+- RouterOS **di bawah 6.44** tidak didukung langsung untuk agent isolir (script memakai sintaks lama).
 
 ## Instalasi
 
