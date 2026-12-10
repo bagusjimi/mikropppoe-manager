@@ -12,21 +12,26 @@ dari dashboard web — tanpa harus buka Winbox.
 - ⚙️ **Profile** — daftar profile/paket bandwidth yang tersedia.
 - 📅 **Masa aktif otomatis** — set/perpanjang masa aktif per user; saat habis otomatis diisolir (ganti profile ke `ISOLIR`), dan otomatis pulih ketika diperpanjang.
 
-## Masa Aktif Otomatis (Billing)
+## Masa Aktif Otomatis (gaya Mikhmon — ditegakkan di ROUTER)
 
-Setiap user bisa diberi tanggal berakhir masa aktif (tombol 📅 di halaman User).
+Aplikasi ini **kontroler tipis** seperti Mikhmon: **server tidak menyimpan/menegakkan masa aktif.**
+Server hanya **menulis `expire=YYYY-MM-DD` ke `comment` user PPPoE di router**, lalu memasang
+**script + scheduler** ke RouterOS. Penegakan (isolir & pulih) jalan **sepenuhnya di router**,
+sehingga tetap bekerja walau aplikasi/server mati.
 
-Cara kerja:
-1. Tanggal disimpan di database lokal `billing.db` (SQLite).
-2. Scheduler berjalan di background tiap `EXPIRY_CHECK_INTERVAL` menit:
-   - Jika `hari ini > tanggal berakhir` → user **diisolir** dan sesinya diputus.
-     - `EXPIRY_ACTION=isolir` → profile diganti ke `ISOLIR_PROFILE` (default `ISOLIR`) — user tetap bisa konek tapi dibatasi.
-     - `EXPIRY_ACTION=disable` → secret di-disable total.
-   - Profile asli dicatat, sehingga saat masa aktif diperpanjang profile otomatis dikembalikan.
-3. User yang dinonaktifkan **manual** oleh admin tidak ikut di-enable otomatis (hanya user yang diisolir sistem yang dipulihkan).
-4. Pengecekan juga dijalankan langsung setiap kali admin menyimpan/memperpanjang masa aktif.
+Cara pakai:
+1. Klik **📅** pada user → set tanggal / `+7/+30/+90 hari`. Aplikasi menulis ke comment router, mis.
+   `expire=2026-12-31 | catatan`.
+2. Buka **Dashboard → "Script Isolir di Router" → Pasang / Update Script** (sekali saja).
+   Ini memasang:
+   - `/system script` **`app-pppoe-exp-check`** (cek semua secret)
+   - `/system scheduler` **`app-run-pppoe-exp-check`** (interval `EXPIRY_INTERVAL`, default `10m`)
+3. Setiap interval, script di router:
+   - `hari ini > expire` → set profile ke `ISOLIR` + simpan `;prof=<profile asli>` + putus sesi.
+   - tanggal diperpanjang tapi masih `ISOLIR` → **pulih otomatis** ke profile asli.
 
-> Catatan: user tanpa data masa aktif (belum diset) **tidak akan disentuh** scheduler.
+> User tanpa `expire=` di comment **tidak disentuh**.
+> Butuh profile `ISOLIR` di router (boleh diberi `rate-limit` kecil, mis. `64k/64k`).
 
 ## Kebutuhan
 
@@ -66,11 +71,10 @@ Lalu buka **http://localhost:5000** (atau port yang dipilih).
 ### Variabel masa aktif (opsional, di `.env`)
 | Variabel | Default | Keterangan |
 |---|---|---|
-| `EXPIRY_ACTION` | `isolir` | Aksi saat habis: `isolir` (ganti profile) atau `disable` |
-| `ISOLIR_PROFILE` | `ISOLIR` | Nama profile isolir |
-| `EXPIRY_CHECK_INTERVAL` | `60` | Interval cek otomatis (menit) |
-| `AUTO_EXPIRY_ENABLED` | `1` | `0` untuk mematikan scheduler |
-| `KICK_ON_ISOLIR` | `1` | Putuskan sesi saat diisolir |
+| `ISOLIR_PROFILE` | `ISOLIR` | Nama profile isolir di router |
+| `EXPIRY_INTERVAL` | `10m` | Interval scheduler di router (format RouterOS) |
+
+> Server **tidak** menjalankan scheduler. Penegakan ada di router (lihat bagian di atas).
 
 ## Keamanan
 
@@ -86,12 +90,16 @@ Lalu buka **http://localhost:5000** (atau port yang dipilih).
 ## Struktur
 
 ```
-app.py            # route & API JSON
-mikrotik.py       # wrapper RouterOS API (PPPoE)
-billing.py        # logika masa aktif + scheduler isolir otomatis
-database.py       # penyimpanan masa aktif (SQLite: billing.db)
+app.py            # route & API JSON (kontroler tipis)
+mikrotik.py       # wrapper RouterOS API + pemasang script agent isolir
+masa_aktif.py     # baca/tulis expire= di comment router (tanpa DB/scheduler)
 config.py         # baca config dari env
 templates/        # halaman web (Jinja2)
 static/style.css  # styling
-billing.db        # database masa aktif (dibuat otomatis, gitignored)
+```
+
+Di router dipasang oleh aplikasi (gaya Mikhmon):
+```
+/system script     app-pppoe-exp-check        # cek expire & isolir/pulih
+/system scheduler  app-run-pppoe-exp-check    # pemicu berkala (EXPIRY_INTERVAL)
 ```

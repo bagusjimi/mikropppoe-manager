@@ -1,18 +1,15 @@
-"""Aplikasi web manajemen user PPPoE MikroTik."""
+"""Aplikasi web manajemen user PPPoE MikroTik (kontroler tipis ala Mikhmon)."""
 import os
 import traceback
-from datetime import date, timedelta
+from datetime import datetime
 
 from flask import Flask, jsonify, render_template, request
 
-import billing
-import database
+import masa_aktif
 import mikrotik
 from mikrotik import MikroTikError
 
 app = Flask(__name__)
-database.init_db()
-billing.start_scheduler()
 
 
 def ok(data=None, message=None):
@@ -63,11 +60,13 @@ def profiles_page():
 @app.get("/api/dashboard")
 def api_dashboard():
     data = mikrotik.get_dashboard()
-    subs = [billing.enrich(s) for s in database.list_subscriptions().values()]
-    data["tracked_subscriptions"] = len(subs)
-    data["expired_subscriptions"] = sum(1 for s in subs if s["expired"])
+    users = mikrotik.list_users(service=None)
+    stats = [masa_aktif.status(u) for u in users]
+    tracked = [s for s in stats if s["expires_at"]]
+    data["tracked_subscriptions"] = len(tracked)
+    data["expired_subscriptions"] = sum(1 for s in tracked if s["expired"])
     data["expiring_soon"] = sum(
-        1 for s in subs if s["days_left"] is not None and 0 <= s["days_left"] <= 3
+        1 for s in tracked if s["days_left"] is not None and 0 <= s["days_left"] <= 3
     )
     return ok(data)
 
@@ -77,13 +76,14 @@ def api_dashboard():
 def api_list_users():
     service = request.args.get("service", "pppoe")
     users = mikrotik.list_users(service)
-    subs = database.list_subscriptions()
     for u in users:
-        info = billing.enrich(subs.get(u["name"]))
-        u["expires_at"] = info["expires_at"] if info else ""
-        u["days_left"] = info["days_left"] if info else None
-        u["expired"] = info["expired"] if info else False
-        u["isolated"] = info["isolated"] if info else False
+        info = masa_aktif.status(u)
+        u["expires_at"] = info["expires_at"]
+        u["days_left"] = info["days_left"]
+        u["expired"] = info["expired"]
+        u["isolated"] = info["isolated"]
+        u["original_profile"] = info["original_profile"]
+        u["comment"] = info["note"]  # tampilkan catatan bersih (tanpa tag expire=)
     return ok(users)
 
 
@@ -117,17 +117,21 @@ def api_update_user(user_id):
         "comment": data.get("comment"),
         "remote-address": data.get("remote_address"),
     }
+    # Jangan menghapus tag expire= saat admin mengedit "Keterangan".
+    if fields.get("comment") is not None:
+        try:
+            existing = mikrotik.get_user(user_id)
+            exp = masa_aktif.parse_expires(existing["comment"])
+            if exp:
+                fields["comment"] = masa_aktif.build_comment(fields["comment"], exp)
+        except Exception:  # noqa: BLE001
+            pass
     mikrotik.update_user(user_id, **fields)
     return ok(message="Perubahan tersimpan.")
 
 
 @app.delete("/api/users/<user_id>")
 def api_delete_user(user_id):
-    try:
-        user = mikrotik.get_user(user_id)
-        database.delete_subscription(user["name"])
-    except Exception:  # noqa: BLE001
-        pass
     mikrotik.delete_user(user_id)
     return ok(message="User dihapus.")
 
@@ -172,41 +176,31 @@ def api_list_profiles():
     return ok(mikrotik.list_profiles())
 
 
-# ---------- API: masa aktif (billing) ----------
-def _isolir_profile():
-    return os.environ.get("ISOLIR_PROFILE", "ISOLIR")
-
-
-def _sync_now():
-    try:
-        billing.run_expiry_check()
-    except Exception as exc:  # noqa: BLE001
-        print(f"[billing] sinkron gagal: {exc}")
-
-
+# ---------- API: masa aktif (ditulis ke comment router; ditagakkan oleh agent di router) ----------
 @app.get("/api/subscriptions")
 def api_list_subscriptions():
-    subs = database.list_subscriptions()
-    return ok([billing.enrich(s) for s in subs.values()])
+    users = mikrotik.list_users(service=None)
+    out = []
+    for u in users:
+        info = masa_aktif.status(u)
+        if info["expires_at"]:
+            info["user_name"] = u["name"]
+            info["profile"] = u["profile"]
+            out.append(info)
+    return ok(out)
 
 
 @app.post("/api/subscriptions/<name>")
 def api_set_subscription(name):
     data = request.get_json(force=True, silent=True) or {}
     expires_at = (data.get("expires_at") or "").strip()
-    if not billing.parse_expiry(expires_at):
+    try:
+        exp = datetime.strptime(expires_at[:10], "%Y-%m-%d").date()
+    except ValueError:
         return fail("Tanggal tidak valid (format YYYY-MM-DD).")
-    secret = mikrotik.get_secret(name)
-    if not secret:
-        return fail(f"User '{name}' tidak ditemukan di router.", 404)
-    existing = database.get_subscription(name)
-    original = None
-    if not existing or not existing.get("original_profile"):
-        if secret["profile"] and secret["profile"] != _isolir_profile():
-            original = secret["profile"]
-    database.upsert_subscription(name, expires_at, original_profile=original)
-    _sync_now()
-    return ok(message="Masa aktif disimpan.")
+    note = data.get("note") if "note" in data else None
+    info = masa_aktif.set_expiry(name, exp, note=note)
+    return ok(info, "Masa aktif disimpan (expire= ditulis ke router).")
 
 
 @app.post("/api/subscriptions/<name>/extend")
@@ -218,44 +212,34 @@ def api_extend_subscription(name):
         return fail("Jumlah hari tidak valid.")
     if days <= 0:
         return fail("Jumlah hari harus lebih dari 0.")
-    secret = mikrotik.get_secret(name)
-    if not secret:
-        return fail(f"User '{name}' tidak ditemukan di router.", 404)
-    sub = database.get_subscription(name)
-    base = date.today()
-    if sub:
-        d = billing.parse_expiry(sub["expires_at"])
-        if d and d > base:
-            base = d
-    new_expiry = (base + timedelta(days=days)).isoformat()
-    original = None
-    if not sub or not sub.get("original_profile"):
-        if secret["profile"] and secret["profile"] != _isolir_profile():
-            original = secret["profile"]
-    database.upsert_subscription(name, new_expiry, original_profile=original)
-    _sync_now()
-    return ok({"expires_at": new_expiry}, f"Masa aktif diperpanjang {days} hari.")
+    info = masa_aktif.extend(name, days)
+    return ok(info, f"Masa aktif diperpanjang {days} hari.")
 
 
 @app.delete("/api/subscriptions/<name>")
 def api_delete_subscription(name):
-    sub = database.get_subscription(name)
-    if sub and sub.get("isolated"):
-        secret = mikrotik.get_secret(name)
-        if secret:
-            action = os.environ.get("EXPIRY_ACTION", "isolir").lower()
-            if action == "disable":
-                mikrotik.set_user_enabled(secret["id"], True)
-            elif sub.get("original_profile"):
-                mikrotik.set_secret_profile(secret["id"], sub["original_profile"])
-    database.delete_subscription(name)
+    masa_aktif.remove_expiry(name)
     return ok(message="Masa aktif dihapus.")
 
 
-@app.post("/api/expiry/run")
-def api_run_expiry():
-    changed = billing.run_expiry_check()
-    return ok({"changed": changed}, f"{changed} user diperbarui.")
+# ---------- API: agent expiry di router (gaya Mikhmon) ----------
+@app.get("/api/agent/status")
+def api_agent_status():
+    return ok(mikrotik.get_expiry_agent())
+
+
+@app.post("/api/agent/install")
+def api_agent_install():
+    data = request.get_json(force=True, silent=True) or {}
+    interval = (data.get("interval") or os.environ.get("EXPIRY_INTERVAL", "10m")).strip()
+    res = mikrotik.install_expiry_agent(interval=interval)
+    return ok(res, "Script + scheduler isolir dipasang/diperbarui di router.")
+
+
+@app.post("/api/agent/run")
+def api_agent_run():
+    mikrotik.run_expiry_agent()
+    return ok(message="Script cek masa aktif dijalankan di router.")
 
 
 if __name__ == "__main__":

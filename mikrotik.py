@@ -216,3 +216,102 @@ def list_profiles():
                 "comment": p.get("comment", ""),
             })
         return profiles
+
+# ===================== Router-side expiry agent (gaya Mikhmon) =====================
+# Server hanya memasang/memperbarui script + scheduler ini ke router.
+# Penegakan expiry (isolir & pulih) dijalankan SEPENUHNYA oleh router.
+
+EXPIRY_SCRIPT = "app-pppoe-exp-check"
+EXPIRY_SCHEDULER = "app-run-pppoe-exp-check"
+
+EXPIRY_AGENT_SOURCE = r'''
+:local iso "ISOLIR"
+:local ml {"jan"="01";"feb"="02";"mar"="03";"apr"="04";"may"="05";"jun"="06";"jul"="07";"aug"="08";"sep"="09";"oct"="10";"nov"="11";"dec"="12"}
+:local ds [/system clock get date]
+:local tY [:pick $ds 7 11]
+:local tM ($ml->[:pick $ds 0 3])
+:local tD [:pick $ds 4 6]
+:if ([:len $tD] = 1) do={ :set tD ("0" . $tD) }
+:local today [:tonum ($tY . $tM . $tD)]
+:foreach s in=[/ppp secret find] do={
+  :local c [/ppp secret get $s comment]
+  :local pos [:find $c "expire="]
+  :if ([:typeof $pos] = "num") do={
+    :local dstr [:pick $c ($pos + 7) ($pos + 17)]
+    :local exp [:tonum ([:pick $dstr 0 4] . [:pick $dstr 5 7] . [:pick $dstr 8 10])]
+    :local prof [/ppp secret get $s profile]
+    :local nm [/ppp secret get $s name]
+    :if ($exp > 0) do={
+      :if ($today > $exp) do={
+        :if ($prof != $iso) do={
+          :if ([:typeof [:find $c "prof="]] = "nil") do={ /ppp secret set $s comment=($c . ";prof=" . $prof) }
+          /ppp secret set $s profile=$iso
+          :foreach a in=[/ppp active find name=$nm] do={ /ppp active remove $a }
+          :log warning "isolir $nm ($dstr)"
+        }
+      } else={
+        :if ($prof = $iso) do={
+          :local pp [:find $c "prof="]
+          :if ([:typeof $pp] = "num") do={
+            :local orig [:pick $c ($pp + 5) [:len $c]]
+            :local sc [:find $orig ";"]
+            :if ([:typeof $sc] = "num") do={ :set orig [:pick $orig 0 $sc] }
+            /ppp secret set $s profile=$orig comment=([:pick $c 0 $pp])
+            :log info "pulihkan $nm -> $orig"
+          }
+        }
+      }
+    }
+  }
+}
+'''
+
+
+def set_secret_comment(user_id, comment):
+    with api_connection() as api:
+        api.get_resource("/ppp/secret").set(id=user_id, comment=comment)
+
+
+def install_expiry_agent(interval="10m"):
+    """Pasang/perbarui script + scheduler cek masa aktif di router (idempotent)."""
+    with api_connection() as api:
+        scripts = api.get_resource("/system/script")
+        existing = scripts.get(name=EXPIRY_SCRIPT)
+        if existing:
+            scripts.set(
+                id=existing[0]["id"],
+                source=EXPIRY_AGENT_SOURCE,
+                policy="read,write,policy,test,password,sensitive",
+            )
+        else:
+            scripts.add(
+                name=EXPIRY_SCRIPT,
+                source=EXPIRY_AGENT_SOURCE,
+                policy="read,write,policy,test,password,sensitive",
+            )
+        sched = api.get_resource("/system/scheduler")
+        ex = sched.get(name=EXPIRY_SCHEDULER)
+        if ex:
+            sched.set(id=ex[0]["id"], interval=interval, **{"on-event": EXPIRY_SCRIPT})
+        else:
+            sched.add(name=EXPIRY_SCHEDULER, interval=interval, **{"on-event": EXPIRY_SCRIPT})
+        return {"script": EXPIRY_SCRIPT, "scheduler": EXPIRY_SCHEDULER, "interval": interval}
+
+
+def get_expiry_agent():
+    with api_connection() as api:
+        scripts = api.get_resource("/system/script").get(name=EXPIRY_SCRIPT)
+        sched = api.get_resource("/system/scheduler").get(name=EXPIRY_SCHEDULER)
+        return {
+            "installed": bool(scripts) and bool(sched),
+            "script_exists": bool(scripts),
+            "scheduler_exists": bool(sched),
+            "interval": sched[0].get("interval") if sched else None,
+            "run_count": sched[0].get("run-count") if sched else None,
+            "on_event": sched[0].get("on-event") if sched else None,
+        }
+
+
+def run_expiry_agent():
+    with api_connection() as api:
+        api.get_resource("/system/script").call("run", {"number": EXPIRY_SCRIPT})

@@ -18,6 +18,19 @@
   </div>
 
   <div class="panel">
+    <h2>Script Isolir di Router (Mikhmon-style)</h2>
+    <div id="agent-box" class="empty">Memuat status…</div>
+    <div class="toolbar" style="margin-top:12px">
+      <button class="btn primary" onclick="installAgent()">🛡 Pasang / Update Script</button>
+      <button class="btn" onclick="runAgent()">▶ Jalankan Sekarang</button>
+    </div>
+    <p style="margin-top:8px;color:#6b7280;font-size:13px">
+      Script + jadwal (scheduler) dipasang di MikroTik. Isolir tetap berjalan walau aplikasi ini mati.
+      Aplikasi hanya menulis <code>expire=YYYY-MM-DD</code> ke comment user.
+    </p>
+  </div>
+
+  <div class="panel">
     <h2>Informasi Singkat</h2>
     <table>
       <thead><tr><th>Keterangan</th><th>Nilai</th></tr></thead>
@@ -61,7 +74,38 @@
     setText("info-time", new Date().toLocaleString("id-ID"));
   }
   function setText(id, v) { document.getElementById(id).textContent = v; }
+
+  async function loadAgent() {
+    try {
+      const a = await api("/api/agent/status");
+      const d = a.data;
+      const box = document.getElementById("agent-box");
+      box.className = "";
+      box.innerHTML = d.installed
+        ? `<span class="pill green">Terpasang</span> &middot; interval <b>${d.interval || "-"}</b> &middot; dijalankan <b>${d.run_count || 0}×</b>`
+        : `<span class="pill red">Belum terpasang</span> &middot; klik "Pasang / Update Script"`;
+    } catch (e) {
+      document.getElementById("agent-box").textContent = e.message;
+    }
+  }
+  async function installAgent() {
+    try {
+      const r = await api("/api/agent/install", { method: "POST", body: {} });
+      toast(r.message || "Script dipasang.", "success");
+      loadAgent();
+    } catch (e) { toast(e.message, "error"); }
+  }
+  async function runAgent() {
+    try {
+      const r = await api("/api/agent/run", { method: "POST", body: {} });
+      toast(r.message || "Dijalankan.", "success");
+      load(); loadAgent();
+    } catch (e) { toast(e.message, "error"); }
+  }
+
   load();
+  loadAgent();
   setInterval(load, 15000);
+  setInterval(loadAgent, 30000);
 </script>
 {% endblock %}
