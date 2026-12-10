@@ -131,8 +131,11 @@ app.py            # route & API JSON (kontroler tipis)
 mikrotik.py       # wrapper RouterOS API + pemasang script agent isolir
 masa_aktif.py     # baca/tulis expire= di comment router (tanpa DB/scheduler)
 config.py         # baca config dari env
+launcher.py       # entry point untuk build .exe (PyInstaller)
+start.bat         # peluncur sekali-klik untuk Windows
 templates/        # halaman web (Jinja2)
 static/style.css  # styling
+.github/workflows # build otomatis .exe (GitHub Actions)
 ```
 
 Di router dipasang oleh aplikasi (gaya Mikhmon):
@@ -140,3 +143,17 @@ Di router dipasang oleh aplikasi (gaya Mikhmon):
 /system script     app-pppoe-exp-check        # cek expire & isolir/pulih
 /system scheduler  app-run-pppoe-exp-check    # pemicu berkala (EXPIRY_INTERVAL)
 ```
+## Kontribusi
+
+Kontribusi terbuka untuk siapa saja:
+
+1. Fork repo ini, lalu buat branch fitur (`git checkout -b fitur/nama-fitur`).
+2. Commit perubahan dan push ke branch tersebut.
+3. Buat Pull Request.
+
+Untuk laporan bug atau usulan fitur, silakan buka **Issue**.
+
+## Lisensi
+
+Dirilis di bawah lisensi **MIT** — bebas digunakan, diubah, dan didistribusikan.
+Lihat berkas [LICENSE](LICENSE) untuk detail.
