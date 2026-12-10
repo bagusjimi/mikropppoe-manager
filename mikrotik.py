@@ -341,3 +341,15 @@ def set_profile_rate_limit(name, rate_limit):
             raise MikroTikError(f"Profile '{name}' tidak ditemukan di router.")
         res.set(id=rows[0]["id"], **{"rate-limit": rate_limit or ""})
         return rate_limit or ""
+
+
+def update_profile(name, fields):
+    """Set beberapa field profile sekaligus (kunci pakai nama asli RouterOS, mis. 'remote-address')."""
+    with api_connection() as api:
+        res = api.get_resource("/ppp/profile")
+        rows = res.get(name=name)
+        if not rows:
+            raise MikroTikError(f"Profile '{name}' tidak ditemukan di router.")
+        params = {k: v for k, v in fields.items() if v is not None}
+        if params:
+            res.set(id=rows[0]["id"], **params)

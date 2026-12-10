@@ -33,17 +33,29 @@
   <div class="panel">
     <h2>Penanganan Jatuh Tempo (Isolir)</h2>
     <div id="isolir-info" class="empty">Memuat…</div>
-    <div class="toolbar" style="margin-top:12px;align-items:center;gap:8px">
-      <label style="font-size:13px;color:#374151">Batas kecepatan profil <b id="isolir-name">ISOLIR</b>:</label>
-      <input id="isolir-rate" type="text" placeholder="64k/64k"
-             style="width:130px;padding:8px;border:1px solid #d1d5db;border-radius:8px">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:14px">
+      <label style="font-size:13px;color:#374151">Batas kecepatan (rate-limit)
+        <input id="isolir-rate" type="text" placeholder="64k/64k"
+               style="width:100%;box-sizing:border-box;padding:8px;border:1px solid #d1d5db;border-radius:8px;margin-top:4px">
+      </label>
+      <label style="font-size:13px;color:#374151">Pool IP (remote-address)
+        <input id="isolir-pool" type="text" placeholder="pool-pppoe"
+               style="width:100%;box-sizing:border-box;padding:8px;border:1px solid #d1d5db;border-radius:8px;margin-top:4px">
+      </label>
+      <label style="font-size:13px;color:#374151">Gateway (local-address)
+        <input id="isolir-local" type="text" placeholder="50.50.50.1"
+               style="width:100%;box-sizing:border-box;padding:8px;border:1px solid #d1d5db;border-radius:8px;margin-top:4px">
+      </label>
+    </div>
+    <div class="toolbar" style="margin-top:12px;gap:8px">
       <button class="btn" onclick="quickRate('64k/64k')">64k</button>
       <button class="btn" onclick="quickRate('128k/128k')">128k</button>
       <button class="btn" onclick="quickRate('256k/256k')">256k</button>
       <button class="btn primary" onclick="saveRate()">Simpan</button>
     </div>
     <p style="margin-top:8px;color:#6b7280;font-size:13px">
-      User yang jatuh tempo dipindah ke profil ini dan dibatasi kecepatannya. Kosongkan untuk tanpa batas.
+      User yang jatuh tempo dipindah ke profil <b id="isolir-name">ISOLIR</b> dan dibatasi kecepatannya.
+      <b>Pool &amp; Gateway wajib diisi</b> agar user isolir tetap dapat IP (sama seperti profil normal, mis. <code>pool-pppoe</code> / <code>50.50.50.1</code>).
       Saat ini <b id="isolir-count">0</b> user terisolir.
     </p>
   </div>
@@ -132,12 +144,20 @@
       if (!d.exists) {
         info.innerHTML = `<span class="pill red">Profil "${d.name}" tidak ditemukan</span>`;
       } else if (d.rate_limit) {
-        info.innerHTML = `<span class="pill green">Terbatas</span> &middot; batas saat ini <b>${d.rate_limit}</b>`;
+        const addr = (d.remote_address && d.local_address)
+          ? ` &middot; IP: <b>${d.remote_address}</b> / gw <b>${d.local_address}</b>`
+          : ` &middot; <span class="pill red">pool/gateway belum diisi (user tak dapat IP)</span>`;
+        info.innerHTML = `<span class="pill green">Terbatas</span> &middot; batas <b>${d.rate_limit}</b>${addr}`;
       } else {
         info.innerHTML = `<span class="pill red">Belum dibatasi</span> &middot; isi mis. 64k/64k`;
       }
-      const input = document.getElementById("isolir-rate");
-      if (d.rate_limit && document.activeElement !== input) input.value = d.rate_limit;
+      const setIfIdle = (id, val) => {
+        const el = document.getElementById(id);
+        if (val && document.activeElement !== el) el.value = val;
+      };
+      setIfIdle("isolir-rate", d.rate_limit);
+      setIfIdle("isolir-pool", d.remote_address);
+      setIfIdle("isolir-local", d.local_address);
     } catch (e) {
       document.getElementById("isolir-info").textContent = e.message;
     }
@@ -147,9 +167,13 @@
     saveRate();
   }
   async function saveRate() {
-    const v = document.getElementById("isolir-rate").value.trim();
+    const body = {
+      rate_limit: document.getElementById("isolir-rate").value.trim(),
+      remote_address: document.getElementById("isolir-pool").value.trim(),
+      local_address: document.getElementById("isolir-local").value.trim(),
+    };
     try {
-      const r = await api("/api/isolir/profile", { method: "POST", body: { rate_limit: v } });
+      const r = await api("/api/isolir/profile", { method: "POST", body });
       toast(r.message || "Disimpan.", "success");
       loadIsolir(); load();
     } catch (e) { toast(e.message, "error"); }
