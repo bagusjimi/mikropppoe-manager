@@ -21,6 +21,7 @@
 
     <main class="main">
       <div class="topbar">
+        <button class="menu-toggle" id="menu-toggle" aria-label="Buka menu">☰</button>
         <h1>{% block heading %}PPPoE Manager{% endblock %}</h1>
         <div class="status">
           <span class="dot" id="conn-dot" title="Status koneksi"></span>
@@ -30,6 +31,8 @@
       {% block content %}{% endblock %}
     </main>
   </div>
+
+  <div class="nav-backdrop" id="nav-backdrop"></div>
 
   <div class="modal-overlay" id="modal-overlay">
     <div class="modal" id="modal-box">
@@ -77,6 +80,16 @@
     document.getElementById("modal-overlay").addEventListener("click", (e) => {
       if (e.target.id === "modal-overlay") closeModal();
     });
+
+    // ---- mobile sidebar (drawer) ----
+    (function () {
+      const toggle = document.getElementById("menu-toggle");
+      const backdrop = document.getElementById("nav-backdrop");
+      const close = () => document.body.classList.remove("nav-open");
+      if (toggle) toggle.addEventListener("click", () => document.body.classList.toggle("nav-open"));
+      if (backdrop) backdrop.addEventListener("click", close);
+      document.querySelectorAll(".sidebar nav a").forEach((a) => a.addEventListener("click", close));
+    })();
 
     // ---- status koneksi router ----
     async function refreshConn() {
