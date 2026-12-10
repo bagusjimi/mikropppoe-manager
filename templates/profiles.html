@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Profile — PPPoE Manager{% endblock %}
+{% block heading %}Profile PPPoE{% endblock %}
+{% block content %}
+  <div class="toolbar">
+    <button class="btn" onclick="load(true)">↻ Muat Ulang</button>
+  </div>
+  <div class="panel">
+    <table>
+      <thead>
+        <tr><th>Nama</th><th>Rate Limit</th><th>Local Address</th><th>Remote Address</th><th>Keterangan</th></tr>
+      </thead>
+      <tbody id="profile-body"></tbody>
+    </table>
+  </div>
+{% endblock %}
+{% block scripts %}
+<script>
+  async function load(showMsg = false) {
+    try {
+      const d = await api("/api/profiles");
+      const rows = d.data;
+      const tb = document.getElementById("profile-body");
+      if (!rows.length) { tb.innerHTML = `<tr><td colspan="5" class="empty">Tidak ada profile.</td></tr>`; }
+      else {
+        tb.innerHTML = rows.map(p => `
+          <tr>
+            <td><strong>${esc(p.name)}</strong></td>
+            <td>${p.rate_limit ? `<span class="pill green">${esc(p.rate_limit)}</span>` : "–"}</td>
+            <td>${p.local_address || "–"}</td>
+            <td>${p.remote_address || "–"}</td>
+            <td>${esc(p.comment) || "–"}</td>
+          </tr>`).join("");
+      }
+      if (showMsg) toast("Data dimuat ulang.", "success");
+    } catch (e) { toast(e.message, "error"); }
+  }
+  function esc(s) { const d = document.createElement("div"); d.textContent = s ?? ""; return d.innerHTML; }
+  load();
+  setInterval(load, 30000);
+</script>
+{% endblock %}

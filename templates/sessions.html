@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Sesi Aktif — PPPoE Manager{% endblock %}
+{% block heading %}Sesi Aktif{% endblock %}
+{% block content %}
+  <div class="toolbar">
+    <button class="btn" onclick="load(true)">↻ Muat Ulang</button>
+  </div>
+  <div class="panel">
+    <table>
+      <thead>
+        <tr><th>User</th><th>Service</th><th>IP Address</th><th>Uptime</th><th>Traffic Masuk</th><th>Traffic Keluar</th><th style="text-align:right">Aksi</th></tr>
+      </thead>
+      <tbody id="session-body"></tbody>
+    </table>
+  </div>
+{% endblock %}
+{% block scripts %}
+<script>
+  async function load(showMsg = false) {
+    try {
+      const d = await api("/api/sessions");
+      const rows = d.data;
+      const tb = document.getElementById("session-body");
+      if (!rows.length) { tb.innerHTML = `<tr><td colspan="7" class="empty">Tidak ada sesi aktif.</td></tr>`; }
+      else {
+        tb.innerHTML = rows.map(s => `
+          <tr>
+            <td><strong>${esc(s.name)}</strong></td>
+            <td><span class="pill blue">${esc(s.service)}</span></td>
+            <td>${s.address || "–"}</td>
+            <td>${s.uptime || "–"}</td>
+            <td>${fmtBytes(s.bytes_in)}</td>
+            <td>${fmtBytes(s.bytes_out)}</td>
+            <td style="text-align:right"><button class="btn small danger" onclick="kick('${s.id}','${esc(s.name)}')">✂ Putuskan</button></td>
+          </tr>`).join("");
+      }
+      if (showMsg) toast("Data dimuat ulang.", "success");
+    } catch (e) { toast(e.message, "error"); }
+  }
+  function esc(s) { const d = document.createElement("div"); d.textContent = s ?? ""; return d.innerHTML; }
+  function fmtBytes(v) {
+    v = parseInt(v || "0", 10);
+    if (isNaN(v) || v === 0) return "0 B";
+    const u = ["B", "KB", "MB", "GB", "TB"];
+    const i = Math.floor(Math.log(v) / Math.log(1024));
+    return (v / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 2) + " " + u[i];
+  }
+  async function kick(id, name) {
+    if (!confirm(`Putuskan sesi ${name}?`)) return;
+    try {
+      await api(`/api/sessions/${id}/kick`, { method: "POST" });
+      toast("Sesi diputuskan.", "success"); load();
+    } catch (e) { toast(e.message, "error"); }
+  }
+  load();
+  setInterval(load, 15000);
+</script>
+{% endblock %}

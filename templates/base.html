@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}PPPoE Manager{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="logo">Mikro<span>PPPoE</span></div>
+      <nav>
+        <a href="/" class="{{ 'active' if request.path == '/' }}"><span>📊 Dashboard</span></a>
+        <a href="/users" class="{{ 'active' if request.path.startswith('/users') }}"><span>👤 User PPPoE</span></a>
+        <a href="/sessions" class="{{ 'active' if request.path.startswith('/sessions') }}"><span>📡 Sesi Aktif</span></a>
+        <a href="/profiles" class="{{ 'active' if request.path.startswith('/profiles') }}"><span>⚙️ Profile</span></a>
+      </nav>
+      <div class="footer">RouterOS API Manager</div>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <h1>{% block heading %}PPPoE Manager{% endblock %}</h1>
+        <div class="status">
+          <span class="dot" id="conn-dot" title="Status koneksi"></span>
+          <span id="conn-text">menghubungkan…</span>
+        </div>
+      </div>
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal" id="modal-box">
+      <h3 id="modal-title"></h3>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    // ---- utility: fetch JSON helper ----
+    async function api(path, options = {}) {
+      const opts = { headers: {}, ...options };
+      if (opts.body && typeof opts.body !== "string") {
+        opts.headers["Content-Type"] = "application/json";
+        opts.body = JSON.stringify(opts.body);
+      }
+      const res = await fetch(path, opts);
+      let data = {};
+      try { data = await res.json(); } catch (e) {}
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || "Terjadi kesalahan pada server.");
+      }
+      return data;
+    }
+
+    let toastTimer = null;
+    function toast(msg, type = "info") {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = "show " + (type === "error" ? "error" : type === "success" ? "success" : "");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.className = "", 3200);
+    }
+
+    function openModal(title, bodyHtml) {
+      document.getElementById("modal-title").textContent = title;
+      document.getElementById("modal-body").innerHTML = bodyHtml;
+      document.getElementById("modal-overlay").classList.add("show");
+    }
+    function closeModal() {
+      document.getElementById("modal-overlay").classList.remove("show");
+    }
+    document.getElementById("modal-overlay").addEventListener("click", (e) => {
+      if (e.target.id === "modal-overlay") closeModal();
+    });
+
+    // ---- status koneksi router ----
+    async function refreshConn() {
+      const dot = document.getElementById("conn-dot");
+      const txt = document.getElementById("conn-text");
+      try {
+        const d = await api("/api/dashboard");
+        dot.classList.add("online");
+        txt.textContent = "Terhubung";
+      } catch (e) {
+        dot.classList.remove("online");
+        txt.textContent = e.message;
+      }
+    }
+    refreshConn();
+    setInterval(refreshConn, 15000);
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

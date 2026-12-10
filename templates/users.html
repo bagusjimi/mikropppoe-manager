@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}User PPPoE — PPPoE Manager{% endblock %}
+{% block heading %}Manajemen User PPPoE{% endblock %}
+{% block content %}
+  <div class="toolbar">
+    <input type="text" id="search" placeholder="🔍 Cari user…" oninput="render()">
+    <button class="btn primary" onclick="openCreate()">+ Tambah User</button>
+    <button class="btn" onclick="load(true)">↻ Muat Ulang</button>
+  </div>
+
+  <div class="panel">
+    <table>
+      <thead>
+        <tr>
+          <th>User</th><th>Profile</th><th>Status</th><th>IP Saat Online</th>
+          <th>Uptime</th><th>Keterangan</th><th style="text-align:right">Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="user-body"></tbody>
+    </table>
+  </div>
+{% endblock %}
+{% block scripts %}
+<script>
+  let users = [];
+  let profiles = [];
+
+  async function load(showMsg = false) {
+    try {
+      const [u, p] = await Promise.all([api("/api/users"), api("/api/profiles")]);
+      users = u.data; profiles = p.data;
+      render();
+      if (showMsg) toast("Data dimuat ulang.", "success");
+    } catch (e) { toast(e.message, "error"); }
+  }
+
+  function render() {
+    const q = (document.getElementById("search").value || "").toLowerCase();
+    const rows = users.filter(u => u.name.toLowerCase().includes(q));
+    const tb = document.getElementById("user-body");
+    if (!rows.length) {
+      tb.innerHTML = `<tr><td colspan="7" class="empty">Tidak ada user.</td></tr>`;
+      return;
+    }
+    tb.innerHTML = rows.map(u => {
+      const online = u.online ? '<span class="pill green">Online</span>' : '<span class="pill gray">Offline</span>';
+      const enabled = u.disabled ? '<span class="pill red">Disabled</span>' : '<span class="pill blue">Enabled</span>';
+      let acts = `
+        <button class="btn small" onclick="openEdit('${u.id}')">✏️</button>
+        <button class="btn small" onclick="openPassword('${u.id}','${u.name}')" title="Reset password">🔑</button>`;
+      if (u.disabled) acts += `<button class="btn small" onclick="toggleUser('${u.id}', true)">▶ Aktifkan</button>`;
+      else acts += `<button class="btn small" onclick="toggleUser('${u.id}', false)">⏸ Nonaktifkan</button>`;
+      acts += `<button class="btn small danger" onclick="removeUser('${u.id}','${u.name}')">🗑</button>`;
+      return `<tr>
+        <td><strong>${esc(u.name)}</strong></td>
+        <td>${esc(u.profile)}</td>
+        <td>${online} ${enabled}</td>
+        <td>${u.online_address || "–"}</td>
+        <td>${u.online_uptime || "–"}</td>
+        <td>${esc(u.comment) || "–"}</td>
+        <td style="text-align:right;white-space:nowrap">${acts}</td>
+      </tr>`;
+    }).join("");
+  }
+
+  function esc(s) { const d = document.createElement("div"); d.textContent = s ?? ""; return d.innerHTML; }
+
+  function profileOptions(sel) {
+    return profiles.map(p => `<option value="${esc(p.name)}" ${p.name === sel ? "selected" : ""}>${esc(p.name)}${p.rate_limit ? " (" + esc(p.rate_limit) + ")" : ""}</option>`).join("");
+  }
+
+  function openCreate() {
+    openModal("Tambah User PPPoE", `
+      <div class="field"><label>Username *</label><input id="f-name" placeholder="mis. pelanggan1"></div>
+      <div class="field"><label>Password *</label><input id="f-pass" placeholder="password PPPoE"></div>
+      <div class="field"><label>Profile</label><select id="f-profile">${profileOptions("5/2")}</select></div>
+      <div class="field"><label>Keterangan</label><input id="f-comment" placeholder="opsional"></div>
+      <div class="field"><label>Remote Address</label><input id="f-remote" placeholder="kosongkan = otomatis / opsional"></div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal()">Batal</button>
+        <button class="btn primary" id="f-save">Simpan</button>
+      </div>`);
+    document.getElementById("f-save").onclick = async () => {
+      const name = document.getElementById("f-name").value.trim();
+      const password = document.getElementById("f-pass").value;
+      const profile = document.getElementById("f-profile").value;
+      const comment = document.getElementById("f-comment").value.trim();
+      const remote_address = document.getElementById("f-remote").value.trim();
+      if (!name || !password) { toast("Username & password wajib diisi.", "error"); return; }
+      try {
+        await api("/api/users", { method: "POST", body: { name, password, profile, comment, remote_address } });
+        closeModal(); toast("User berhasil ditambahkan.", "success"); load();
+      } catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  function openEdit(id) {
+    const u = users.find(x => x.id === id);
+    if (!u) return;
+    openModal(`Edit User: ${esc(u.name)}`, `
+      <div class="field"><label>Username</label><input id="e-name" value="${esc(u.name)}"></div>
+      <div class="field"><label>Profile</label><select id="e-profile">${profileOptions(u.profile)}</select></div>
+      <div class="field"><label>Keterangan</label><input id="e-comment" value="${esc(u.comment)}"></div>
+      <div class="field"><label>Remote Address</label><input id="e-remote" value="${esc(u.remote_address)}"></div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal()">Batal</button>
+        <button class="btn primary" id="e-save">Simpan</button>
+      </div>`);
+    document.getElementById("e-save").onclick = async () => {
+      try {
+        await api("/api/users/" + id, { method: "PUT", body: {
+          name: document.getElementById("e-name").value.trim(),
+          profile: document.getElementById("e-profile").value,
+          comment: document.getElementById("e-comment").value.trim(),
+          remote_address: document.getElementById("e-remote").value.trim()
+        }});
+        closeModal(); toast("Perubahan tersimpan.", "success"); load();
+      } catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  function openPassword(id, name) {
+    openModal(`Reset Password: ${esc(name)}`, `
+      <div class="field"><label>Password Baru *</label><input id="p-pass" placeholder="password baru"></div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal()">Batal</button>
+        <button class="btn primary" id="p-save">Simpan</button>
+      </div>`);
+    document.getElementById("p-save").onclick = async () => {
+      const password = document.getElementById("p-pass").value;
+      if (!password) { toast("Password wajib diisi.", "error"); return; }
+      try {
+        await api(`/api/users/${id}/reset-password`, { method: "POST", body: { password } });
+        closeModal(); toast("Password berhasil direset.", "success");
+      } catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  async function toggleUser(id, enable) {
+    try {
+      await api(`/api/users/${id}/${enable ? "enable" : "disable"}`, { method: "POST" });
+      toast(enable ? "User diaktifkan." : "User dinonaktifkan.", "success"); load();
+    } catch (e) { toast(e.message, "error"); }
+  }
+
+  async function removeUser(id, name) {
+    if (!confirm(`Hapus user "${name}"? Tindakan ini tidak bisa dibatalkan.`)) return;
+    try {
+      await api("/api/users/" + id, { method: "DELETE" });
+      toast("User dihapus.", "success"); load();
+    } catch (e) { toast(e.message, "error"); }
+  }
+
+  load();
+  setInterval(() => load(), 20000);
+</script>
+{% endblock %}
