@@ -31,6 +31,24 @@
   </div>
 
   <div class="panel">
+    <h2>Penanganan Jatuh Tempo (Isolir)</h2>
+    <div id="isolir-info" class="empty">Memuat…</div>
+    <div class="toolbar" style="margin-top:12px;align-items:center;gap:8px">
+      <label style="font-size:13px;color:#374151">Batas kecepatan profil <b id="isolir-name">ISOLIR</b>:</label>
+      <input id="isolir-rate" type="text" placeholder="64k/64k"
+             style="width:130px;padding:8px;border:1px solid #d1d5db;border-radius:8px">
+      <button class="btn" onclick="quickRate('64k/64k')">64k</button>
+      <button class="btn" onclick="quickRate('128k/128k')">128k</button>
+      <button class="btn" onclick="quickRate('256k/256k')">256k</button>
+      <button class="btn primary" onclick="saveRate()">Simpan</button>
+    </div>
+    <p style="margin-top:8px;color:#6b7280;font-size:13px">
+      User yang jatuh tempo dipindah ke profil ini dan dibatasi kecepatannya. Kosongkan untuk tanpa batas.
+      Saat ini <b id="isolir-count">0</b> user terisolir.
+    </p>
+  </div>
+
+  <div class="panel">
     <h2>Informasi Singkat</h2>
     <table>
       <thead><tr><th>Keterangan</th><th>Nilai</th></tr></thead>
@@ -53,6 +71,7 @@
       setText("st-profiles", d.data.profiles);
       setText("st-expiring", d.data.expiring_soon ?? 0);
       setText("st-expired", d.data.expired_subscriptions ?? 0);
+      setText("isolir-count", d.data.isolated_users ?? 0);
       setText("st-online-sub", d.data.active_sessions + " sesi aktif");
 
       const c = d.data.service_count || {};
@@ -103,8 +122,42 @@
     } catch (e) { toast(e.message, "error"); }
   }
 
+  async function loadIsolir() {
+    try {
+      const r = await api("/api/isolir/profile");
+      const d = r.data;
+      document.getElementById("isolir-name").textContent = d.name;
+      const info = document.getElementById("isolir-info");
+      info.className = "";
+      if (!d.exists) {
+        info.innerHTML = `<span class="pill red">Profil "${d.name}" tidak ditemukan</span>`;
+      } else if (d.rate_limit) {
+        info.innerHTML = `<span class="pill green">Terbatas</span> &middot; batas saat ini <b>${d.rate_limit}</b>`;
+      } else {
+        info.innerHTML = `<span class="pill red">Belum dibatasi</span> &middot; isi mis. 64k/64k`;
+      }
+      const input = document.getElementById("isolir-rate");
+      if (d.rate_limit && document.activeElement !== input) input.value = d.rate_limit;
+    } catch (e) {
+      document.getElementById("isolir-info").textContent = e.message;
+    }
+  }
+  function quickRate(v) {
+    document.getElementById("isolir-rate").value = v;
+    saveRate();
+  }
+  async function saveRate() {
+    const v = document.getElementById("isolir-rate").value.trim();
+    try {
+      const r = await api("/api/isolir/profile", { method: "POST", body: { rate_limit: v } });
+      toast(r.message || "Disimpan.", "success");
+      loadIsolir(); load();
+    } catch (e) { toast(e.message, "error"); }
+  }
+
   load();
   loadAgent();
+  loadIsolir();
   setInterval(load, 15000);
   setInterval(loadAgent, 30000);
 </script>

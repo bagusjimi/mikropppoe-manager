@@ -29,9 +29,12 @@ Cara pakai:
 3. Setiap interval, script di router:
    - `hari ini > expire` → set profile ke `ISOLIR` + simpan `;prof=<profile asli>` + putus sesi.
    - tanggal diperpanjang tapi masih `ISOLIR` → **pulih otomatis** ke profile asli.
+4. Atur besaran pembatasan dari **Dashboard → "Penanganan Jatuh Tempo (Isolir)"**:
+   isi batas kecepatan profil `ISOLIR` (mis. `64k/64k`, atau tombol cepat 64k/128k/256k).
+   Kosongkan untuk tanpa batas. Nilai ini disimpan di profile router.
 
 > User tanpa `expire=` di comment **tidak disentuh**.
-> Butuh profile `ISOLIR` di router (boleh diberi `rate-limit` kecil, mis. `64k/64k`).
+> Profile `ISOLIR` harus ada di router (aplikasi mengelola `rate-limit`-nya dari dashboard).
 
 ## Kebutuhan
 

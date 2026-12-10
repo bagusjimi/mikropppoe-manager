@@ -315,3 +315,29 @@ def get_expiry_agent():
 def run_expiry_agent():
     with api_connection() as api:
         api.get_resource("/system/script").call("run", {"number": EXPIRY_SCRIPT})
+
+
+# ===================== Pengaturan profile ISOLIR (throttle saat jatuh tempo) =====================
+def get_profile(name):
+    with api_connection() as api:
+        rows = api.get_resource("/ppp/profile").get(name=name)
+        if not rows:
+            return None
+        p = rows[0]
+        return {
+            "id": p.get("id", ""),
+            "name": p.get("name", ""),
+            "rate_limit": p.get("rate-limit", ""),
+            "remote_address": p.get("remote-address", ""),
+            "local_address": p.get("local-address", ""),
+        }
+
+
+def set_profile_rate_limit(name, rate_limit):
+    with api_connection() as api:
+        res = api.get_resource("/ppp/profile")
+        rows = res.get(name=name)
+        if not rows:
+            raise MikroTikError(f"Profile '{name}' tidak ditemukan di router.")
+        res.set(id=rows[0]["id"], **{"rate-limit": rate_limit or ""})
+        return rate_limit or ""

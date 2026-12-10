@@ -1,5 +1,6 @@
 """Aplikasi web manajemen user PPPoE MikroTik (kontroler tipis ala Mikhmon)."""
 import os
+import re
 import traceback
 from datetime import datetime
 
@@ -68,6 +69,7 @@ def api_dashboard():
     data["expiring_soon"] = sum(
         1 for s in tracked if s["days_left"] is not None and 0 <= s["days_left"] <= 3
     )
+    data["isolated_users"] = sum(1 for s in stats if s["isolated"])
     return ok(data)
 
 
@@ -240,6 +242,30 @@ def api_agent_install():
 def api_agent_run():
     mikrotik.run_expiry_agent()
     return ok(message="Script cek masa aktif dijalankan di router.")
+
+
+# ---------- API: profile ISOLIR (pembatasan saat jatuh tempo) ----------
+ISOLIR_RATE_RE = re.compile(r"^(\d+[kKmMgG]?)(/\d+[kKmMgG]?)?$")
+
+
+@app.get("/api/isolir/profile")
+def api_isolir_profile():
+    name = masa_aktif.ISOLIR_PROFILE
+    p = mikrotik.get_profile(name)
+    if not p:
+        return ok({"exists": False, "name": name, "rate_limit": ""})
+    return ok({"exists": True, "name": name, "rate_limit": p["rate_limit"] or ""})
+
+
+@app.post("/api/isolir/profile")
+def api_set_isolir_profile():
+    data = request.get_json(force=True, silent=True) or {}
+    rate = (data.get("rate_limit") or "").strip()
+    if rate and not ISOLIR_RATE_RE.match(rate):
+        return fail("Format rate-limit tidak valid. Contoh: 64k/64k atau 128k.")
+    name = masa_aktif.ISOLIR_PROFILE
+    mikrotik.set_profile_rate_limit(name, rate)
+    return ok({"name": name, "rate_limit": rate}, f"Rate-limit profil {name} disimpan.")
 
 
 if __name__ == "__main__":
