@@ -178,6 +178,76 @@ def api_list_profiles():
     return ok(mikrotik.list_profiles())
 
 
+def _profile_fields(data):
+    fields = {}
+    if "rate_limit" in data:
+        rate = (data.get("rate_limit") or "").strip()
+        if rate and not ISOLIR_RATE_RE.match(rate):
+            raise ValueError("Format rate-limit tidak valid. Contoh: 5M/5M atau 1M/1M.")
+        fields["rate-limit"] = rate
+    if "local_address" in data:
+        fields["local-address"] = (data.get("local_address") or "").strip()
+    if "remote_address" in data:
+        fields["remote-address"] = (data.get("remote_address") or "").strip()
+    if "comment" in data:
+        fields["comment"] = (data.get("comment") or "").strip()
+    return fields
+
+
+@app.post("/api/profiles")
+def api_create_profile():
+    data = request.get_json(force=True, silent=True) or {}
+    name = (data.get("name") or "").strip()
+    if not name:
+        return fail("Nama profile wajib diisi.")
+    try:
+        fields = _profile_fields(data)
+    except ValueError as e:
+        return fail(str(e))
+    try:
+        mikrotik.create_profile(
+            name,
+            rate_limit=fields.get("rate-limit", ""),
+            local_address=fields.get("local-address", ""),
+            remote_address=fields.get("remote-address", ""),
+            comment=fields.get("comment", ""),
+        )
+    except mikrotik.MikroTikError as e:
+        return fail(str(e))
+    return ok(message=f"Profile '{name}' dibuat.")
+
+
+@app.put("/api/profiles")
+def api_update_profile():
+    data = request.get_json(force=True, silent=True) or {}
+    name = (data.get("name") or "").strip()
+    if not name:
+        return fail("Nama profile wajib diisi.")
+    try:
+        fields = _profile_fields(data)
+    except ValueError as e:
+        return fail(str(e))
+    try:
+        mikrotik.update_profile(name, fields)
+    except mikrotik.MikroTikError as e:
+        return fail(str(e))
+    return ok(message=f"Profile '{name}' disimpan.")
+
+
+@app.delete("/api/profiles")
+def api_delete_profile():
+    name = (request.args.get("name") or "").strip()
+    if not name:
+        return fail("Nama profile wajib diisi.")
+    if name == masa_aktif.ISOLIR_PROFILE:
+        return fail("Profile ISOLIR dipakai untuk penanganan jatuh tempo, tidak bisa dihapus.")
+    try:
+        mikrotik.delete_profile(name)
+    except mikrotik.MikroTikError as e:
+        return fail(str(e))
+    return ok(message=f"Profile '{name}' dihapus.")
+
+
 # ---------- API: masa aktif (ditulis ke comment router; ditagakkan oleh agent di router) ----------
 @app.get("/api/subscriptions")
 def api_list_subscriptions():

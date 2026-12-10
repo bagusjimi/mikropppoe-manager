@@ -228,16 +228,23 @@ def kick_session(session_id):
 def list_profiles():
     with api_connection() as api:
         rows = api.get_resource("/ppp/profile").get()
+        secrets = api.get_resource("/ppp/secret").get()
+        counts = {}
+        for s in secrets:
+            pn = s.get("profile", "")
+            counts[pn] = counts.get(pn, 0) + 1
         profiles = []
         for p in rows:
+            name = p.get("name", "")
             profiles.append({
                 "id": p.get("id", ""),
-                "name": p.get("name", ""),
+                "name": name,
                 "local_address": p.get("local-address", ""),
                 "remote_address": p.get("remote-address", ""),
                 "rate_limit": p.get("rate-limit", ""),
                 "bridge": p.get("bridge", ""),
                 "comment": p.get("comment", ""),
+                "users": counts.get(name, 0),
             })
         return profiles
 
@@ -378,3 +385,35 @@ def update_profile(name, fields):
         params = {k: v for k, v in fields.items() if v is not None}
         if params:
             res.set(id=rows[0]["id"], **params)
+
+
+def create_profile(name, rate_limit="", local_address="", remote_address="", comment=""):
+    with api_connection() as api:
+        res = api.get_resource("/ppp/profile")
+        if res.get(name=name):
+            raise MikroTikError(f"Profile '{name}' sudah ada.")
+        params = {"name": name}
+        if rate_limit:
+            params["rate-limit"] = rate_limit
+        if local_address:
+            params["local-address"] = local_address
+        if remote_address:
+            params["remote-address"] = remote_address
+        if comment:
+            params["comment"] = comment
+        res.add(**params)
+        return get_profile(name)
+
+
+def delete_profile(name):
+    with api_connection() as api:
+        res = api.get_resource("/ppp/profile")
+        rows = res.get(name=name)
+        if not rows:
+            raise MikroTikError(f"Profile '{name}' tidak ditemukan di router.")
+        used = api.get_resource("/ppp/secret").get(profile=name)
+        if used:
+            raise MikroTikError(
+                f"Profile '{name}' masih dipakai {len(used)} user. Pindahkan dulu user-nya."
+            )
+        res.remove(id=rows[0]["id"])
