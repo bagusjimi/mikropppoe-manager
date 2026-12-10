@@ -1,6 +1,7 @@
 """Aplikasi web manajemen user PPPoE MikroTik (kontroler tipis ala Mikhmon)."""
 import os
 import re
+import sys
 import traceback
 from datetime import datetime
 
@@ -10,7 +11,12 @@ import masa_aktif
 import mikrotik
 from mikrotik import MikroTikError
 
-app = Flask(__name__)
+BASE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+app = Flask(
+    __name__,
+    template_folder=os.path.join(BASE_DIR, "templates"),
+    static_folder=os.path.join(BASE_DIR, "static"),
+)
 
 
 def ok(data=None, message=None):
@@ -352,7 +358,7 @@ def api_set_isolir_profile():
     return ok(message=f"Pengaturan profil {name} disimpan.")
 
 
-if __name__ == "__main__":
+def run_server():
     port = int(os.environ.get("PORT", "5000"))
     if os.environ.get("OPEN_BROWSER", "0") == "1":
         import threading
@@ -360,3 +366,7 @@ if __name__ == "__main__":
 
         threading.Timer(1.5, lambda: webbrowser.open(f"http://localhost:{port}/")).start()
     app.run(host="0.0.0.0", port=port, debug=False)
+
+
+if __name__ == "__main__":
+    run_server()

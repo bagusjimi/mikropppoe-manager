@@ -80,6 +80,20 @@ cp .env.example .env
 > Ganti port: `set PORT=8080` lalu jalankan `start.bat`.
 > Jika perintah `python` membuka Microsoft Store, install Python dari python.org dan centang “Add to PATH”.
 
+## Versi .exe (tanpa install Python)
+
+Build `.exe` dibuat **otomatis oleh GitHub Actions** di runner Windows — komputer user tidak perlu install Python.
+
+Cara mendapatkan:
+1. Buka tab **Actions** repo → workflow **“Build Windows EXE”** → pilih run terbaru (centang hijau).
+2. Unduh artifact **`MikroPPPoE-windows`** (zip berisi `MikroPPPoE.exe`), lalu ekstrak.
+3. **Klik dua kali `MikroPPPoE.exe`**. Pertama kali akan membuat `.env` di samping exe dan membuka Notepad — isi kredensial router, simpan, lalu jalankan lagi.
+4. Browser otomatis terbuka di **http://localhost:5000**.
+
+Untuk rilis: buat tag `v1.0.0` (`git tag v1.0.0 && git push origin v1.0.0`) → `.exe` otomatis dilampirkan ke **Releases**.
+
+> Windows SmartScreen bisa memperingatkan karena exe belum ditandatangani digital: pilih **More info → Run anyway**.
+
 ## Menjalankan (Linux/macOS/CLI)
 
 ```bash

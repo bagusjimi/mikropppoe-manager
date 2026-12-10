@@ -8,6 +8,11 @@ venv/
 .venv/
 *.egg-info/
 
+# PyInstaller
+build/
+dist/
+*.spec
+
 # OS / editor
 .DS_Store
 .idea/
