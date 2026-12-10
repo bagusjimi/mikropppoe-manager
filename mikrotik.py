@@ -110,6 +110,24 @@ def get_user(user_id):
         return _row(rows[0])
 
 
+def get_secret(name):
+    with api_connection() as api:
+        rows = api.get_resource("/ppp/secret").get(name=name)
+        return _row(rows[0]) if rows else None
+
+
+def set_secret_profile(user_id, profile):
+    with api_connection() as api:
+        api.get_resource("/ppp/secret").set(id=user_id, profile=profile)
+
+
+def kick_sessions_by_name(name):
+    with api_connection() as api:
+        res = api.get_resource("/ppp/active")
+        for s in res.get(name=name):
+            res.remove(id=s["id"])
+
+
 def create_user(name, password, profile="5/2", service="pppoe", comment="", remote_address=""):
     params = {
         "name": name,

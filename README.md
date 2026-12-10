@@ -6,10 +6,27 @@ dari dashboard web — tanpa harus buka Winbox.
 
 ## Fitur
 
-- 📊 **Dashboard** — ringkasan total user, user online/offline, sesi aktif, statistik per service.
+- 📊 **Dashboard** — ringkasan total user, user online/offline, sesi aktif, statistik per service, user yang segera habis / sudah habis masa aktif.
 - 👤 **Manajemen User PPPoE** — tambah, edit, aktifkan/nonaktifkan, reset password, hapus.
 - 📡 **Sesi Aktif** — lihat user yang sedang online (IP, uptime, traffic) dan putuskan sesi.
 - ⚙️ **Profile** — daftar profile/paket bandwidth yang tersedia.
+- 📅 **Masa aktif otomatis** — set/perpanjang masa aktif per user; saat habis otomatis diisolir (ganti profile ke `ISOLIR`), dan otomatis pulih ketika diperpanjang.
+
+## Masa Aktif Otomatis (Billing)
+
+Setiap user bisa diberi tanggal berakhir masa aktif (tombol 📅 di halaman User).
+
+Cara kerja:
+1. Tanggal disimpan di database lokal `billing.db` (SQLite).
+2. Scheduler berjalan di background tiap `EXPIRY_CHECK_INTERVAL` menit:
+   - Jika `hari ini > tanggal berakhir` → user **diisolir** dan sesinya diputus.
+     - `EXPIRY_ACTION=isolir` → profile diganti ke `ISOLIR_PROFILE` (default `ISOLIR`) — user tetap bisa konek tapi dibatasi.
+     - `EXPIRY_ACTION=disable` → secret di-disable total.
+   - Profile asli dicatat, sehingga saat masa aktif diperpanjang profile otomatis dikembalikan.
+3. User yang dinonaktifkan **manual** oleh admin tidak ikut di-enable otomatis (hanya user yang diisolir sistem yang dipulihkan).
+4. Pengecekan juga dijalankan langsung setiap kali admin menyimpan/memperpanjang masa aktif.
+
+> Catatan: user tanpa data masa aktif (belum diset) **tidak akan disentuh** scheduler.
 
 ## Kebutuhan
 
@@ -38,13 +55,22 @@ cp .env.example .env
 ## Menjalankan
 
 ```bash
-# baca config dari .env / environment
-export $(grep -v '^#' .env | xargs)   # sederhana, atau pakai tool dotenv
-
 python app.py
+# ganti port bila perlu:
+PORT=8080 python app.py
 ```
 
-Lalu buka **http://localhost:5000**
+Config otomatis dibaca dari `.env` (via python-dotenv) — tidak perlu export manual.
+Lalu buka **http://localhost:5000** (atau port yang dipilih).
+
+### Variabel masa aktif (opsional, di `.env`)
+| Variabel | Default | Keterangan |
+|---|---|---|
+| `EXPIRY_ACTION` | `isolir` | Aksi saat habis: `isolir` (ganti profile) atau `disable` |
+| `ISOLIR_PROFILE` | `ISOLIR` | Nama profile isolir |
+| `EXPIRY_CHECK_INTERVAL` | `60` | Interval cek otomatis (menit) |
+| `AUTO_EXPIRY_ENABLED` | `1` | `0` untuk mematikan scheduler |
+| `KICK_ON_ISOLIR` | `1` | Putuskan sesi saat diisolir |
 
 ## Keamanan
 
@@ -62,7 +88,10 @@ Lalu buka **http://localhost:5000**
 ```
 app.py            # route & API JSON
 mikrotik.py       # wrapper RouterOS API (PPPoE)
+billing.py        # logika masa aktif + scheduler isolir otomatis
+database.py       # penyimpanan masa aktif (SQLite: billing.db)
 config.py         # baca config dari env
 templates/        # halaman web (Jinja2)
 static/style.css  # styling
+billing.db        # database masa aktif (dibuat otomatis, gitignored)
 ```

@@ -13,7 +13,7 @@
       <thead>
         <tr>
           <th>User</th><th>Profile</th><th>Status</th><th>IP Saat Online</th>
-          <th>Uptime</th><th>Keterangan</th><th style="text-align:right">Aksi</th>
+          <th>Masa Aktif</th><th>Keterangan</th><th style="text-align:right">Aksi</th>
         </tr>
       </thead>
       <tbody id="user-body"></tbody>
@@ -34,6 +34,13 @@
     } catch (e) { toast(e.message, "error"); }
   }
 
+  function masaAktif(u) {
+    if (!u.expires_at) return '<span class="pill gray">belum diset</span>';
+    if (u.expired) return `<span class="pill red">HABIS</span><br><small>${u.expires_at}</small>`;
+    if (u.days_left <= 3) return `<span class="pill amber">${u.days_left} hari lagi</span><br><small>${u.expires_at}</small>`;
+    return `<span class="pill green">${u.days_left} hari</span><br><small>${u.expires_at}</small>`;
+  }
+
   function render() {
     const q = (document.getElementById("search").value || "").toLowerCase();
     const rows = users.filter(u => u.name.toLowerCase().includes(q));
@@ -46,6 +53,7 @@
       const online = u.online ? '<span class="pill green">Online</span>' : '<span class="pill gray">Offline</span>';
       const enabled = u.disabled ? '<span class="pill red">Disabled</span>' : '<span class="pill blue">Enabled</span>';
       let acts = `
+        <button class="btn small" onclick="openExpiry('${u.id}')" title="Masa aktif">📅</button>
         <button class="btn small" onclick="openEdit('${u.id}')">✏️</button>
         <button class="btn small" onclick="openPassword('${u.id}','${u.name}')" title="Reset password">🔑</button>`;
       if (u.disabled) acts += `<button class="btn small" onclick="toggleUser('${u.id}', true)">▶ Aktifkan</button>`;
@@ -56,7 +64,7 @@
         <td>${esc(u.profile)}</td>
         <td>${online} ${enabled}</td>
         <td>${u.online_address || "–"}</td>
-        <td>${u.online_uptime || "–"}</td>
+        <td>${masaAktif(u)}</td>
         <td>${esc(u.comment) || "–"}</td>
         <td style="text-align:right;white-space:nowrap">${acts}</td>
       </tr>`;
@@ -117,6 +125,55 @@
         closeModal(); toast("Perubahan tersimpan.", "success"); load();
       } catch (e) { toast(e.message, "error"); }
     };
+  }
+
+  function openExpiry(id) {
+    const u = users.find(x => x.id === id);
+    if (!u) return;
+    let info = '<span class="pill gray">belum diset</span>';
+    if (u.expires_at) {
+      info = (u.expired ? '<span class="pill red">HABIS</span>' : `<span class="pill green">${u.days_left} hari lagi</span>`) + ` &middot; s/d <b>${u.expires_at}</b>`;
+    }
+    openModal(`Masa Aktif: ${esc(u.name)}`, `
+      <div class="field"><label>Status saat ini</label><div style="padding:4px 0">${info}</div></div>
+      <div class="field"><label>Perpanjang cepat</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn" onclick="extend('${u.name}',7)">+7 hari</button>
+          <button class="btn" onclick="extend('${u.name}',30)">+30 hari</button>
+          <button class="btn" onclick="extend('${u.name}',90)">+90 hari</button>
+        </div>
+      </div>
+      <div class="field"><label>Atau set tanggal berakhir</label>
+        <input type="date" id="x-date" value="${u.expires_at || ''}">
+      </div>
+      <div class="actions">
+        <button class="btn danger" onclick="delExpiry('${u.name}')">Hapus masa aktif</button>
+        <button class="btn" onclick="closeModal()">Tutup</button>
+        <button class="btn primary" id="x-save">Simpan tanggal</button>
+      </div>`);
+    document.getElementById("x-save").onclick = async () => {
+      const d = document.getElementById("x-date").value;
+      if (!d) { toast("Pilih tanggal dulu.", "error"); return; }
+      try {
+        await api(`/api/subscriptions/${encodeURIComponent(u.name)}`, { method: "POST", body: { expires_at: d } });
+        closeModal(); toast("Masa aktif disimpan.", "success"); load();
+      } catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  async function extend(name, days) {
+    try {
+      const r = await api(`/api/subscriptions/${encodeURIComponent(name)}/extend`, { method: "POST", body: { days } });
+      closeModal(); toast(`Diperpanjang s/d ${r.data.expires_at}.`, "success"); load();
+    } catch (e) { toast(e.message, "error"); }
+  }
+
+  async function delExpiry(name) {
+    if (!confirm(`Hapus data masa aktif "${name}"?`)) return;
+    try {
+      await api(`/api/subscriptions/${encodeURIComponent(name)}`, { method: "DELETE" });
+      closeModal(); toast("Masa aktif dihapus.", "success"); load();
+    } catch (e) { toast(e.message, "error"); }
   }
 
   function openPassword(id, name) {

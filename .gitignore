@@ -1,6 +1,9 @@
 # Konfigurasi rahasia
 .env
 
+# Database billing
+billing.db
+
 # Python
 __pycache__/
 *.py[cod]

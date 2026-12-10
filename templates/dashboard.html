@@ -8,6 +8,8 @@
     <div class="card"><div class="label">User Online</div><div class="value" id="st-online">–</div><div class="sub" id="st-online-sub">sesi aktif</div></div>
     <div class="card"><div class="label">User Nonaktif</div><div class="value red" id="st-disabled">–</div><div class="sub">disable/offline</div></div>
     <div class="card"><div class="label">Profile</div><div class="value amber" id="st-profiles">–</div><div class="sub">paket bandwidth</div></div>
+    <div class="card"><div class="label">Segera Habis (≤3 hari)</div><div class="value amber" id="st-expiring">–</div><div class="sub">perlu ditagih</div></div>
+    <div class="card"><div class="label">Masa Aktif Habis</div><div class="value red" id="st-expired">–</div><div class="sub">sudah diisolir</div></div>
   </div>
 
   <div class="panel">
@@ -36,6 +38,8 @@
       setText("st-online", d.data.online_users);
       setText("st-disabled", d.data.disabled_users);
       setText("st-profiles", d.data.profiles);
+      setText("st-expiring", d.data.expiring_soon ?? 0);
+      setText("st-expired", d.data.expired_subscriptions ?? 0);
       setText("st-online-sub", d.data.active_sessions + " sesi aktif");
 
       const c = d.data.service_count || {};
