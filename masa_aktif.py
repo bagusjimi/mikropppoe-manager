@@ -125,6 +125,8 @@ def set_expiry(name, expires_date, note=None):
             mikrotik.set_secret_profile(secret["id"], restore_to)
     mikrotik.set_secret_comment(secret["id"], build_comment(note, expires_date))
     _try_run_agent()
+    # Sesi PPPoE yang sedang aktif masih memakai profil lama; putus agar restart dgn profil benar.
+    mikrotik.kick_sessions_by_name(name)
     return status(mikrotik.get_secret(name))
 
 
@@ -149,3 +151,5 @@ def remove_expiry(name):
         if restore_to:
             mikrotik.set_secret_profile(secret["id"], restore_to)
     mikrotik.set_secret_comment(secret["id"], note)
+    # Putus sesi lama supaya profil normal benar-benar berlaku (bukan sesi ISOLIR lama).
+    mikrotik.kick_sessions_by_name(name)

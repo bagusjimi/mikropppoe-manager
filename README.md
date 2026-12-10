@@ -35,9 +35,10 @@ Cara pakai:
      — **wajib diisi** agar user isolir tetap mendapat IP (sama seperti profil normal).
    Nilai disimpan ke profil `ISOLIR` di router.
 
-> Saat **hapus masa aktif / perpanjang**, user yang sedang `ISOLIR` otomatis dikembalikan ke profil normalnya:
-> dari penanda `;prof=` (atau `original_profile=` format lama). Bila tidak tercatat, dipakai `DEFAULT_PROFILE`
-> (atau profil non-ISOLIR terbanyak di router).
+> Saat **hapus masa aktif / perpanjang / set**, user yang sedang `ISOLIR` otomatis dikembalikan ke profil normalnya
+> (dari `;prof=` atau `original_profile=`; jika tak tercatat pakai `DEFAULT_PROFILE` / profil non-ISOLIR terbanyak).
+> **Sesi aktif diputus sekali** agar client reconnect dengan profil yang benar — sesi PPPoE tidak otomatis
+> berganti profil saat secret diubah, jadi tanpa kick client akan tetap terlihat di `ISOLIR`/64k.
 >
 > User tanpa `expire=` di comment **tidak disentuh**.
 > Profile `ISOLIR` harus ada di router (aplikasi mengelola `rate-limit`/pool/gateway-nya dari dashboard).

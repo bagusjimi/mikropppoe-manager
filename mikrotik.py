@@ -257,7 +257,8 @@ EXPIRY_AGENT_SOURCE = r'''
             :local sc [:find $orig ";"]
             :if ([:typeof $sc] = "num") do={ :set orig [:pick $orig 0 $sc] }
             /ppp secret set $s profile=$orig comment=([:pick $c 0 $pp])
-            :log info "pulihkan $nm -> $orig"
+            :foreach a in=[/ppp active find name=$nm] do={ /ppp active remove $a }
+            :log info "pulihkan $nm -> $orig (sesi diputus)"
           }
         }
       }
