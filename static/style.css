@@ -266,3 +266,15 @@ button.btn:disabled { opacity: .5; cursor: not-allowed; }
   .topbar #conn-text { display: none; }
   .cards { grid-template-columns: 1fr; }
 }
+/* --- Halaman setup (pengaturan router) --- */
+.setup-note { font-size: 13px; line-height: 1.5; color: var(--muted); margin: 0 0 14px; }
+.alert { padding: 10px 12px; border-radius: 8px; margin: 0 0 14px; font-size: 13px; }
+.alert.error { background: #fef2f2; color: var(--red); border: 1px solid #fecaca; }
+.setup-form { display: flex; flex-direction: column; gap: 14px; max-width: 420px; }
+.setup-form label { font-size: 13px; font-weight: 600; display: flex; flex-direction: column; gap: 6px; }
+.setup-form input {
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
+  font-size: 14px; background: #fff; color: var(--text); font-weight: 400;
+}
+.setup-form input:focus { outline: 2px solid var(--primary); outline-offset: -1px; border-color: transparent; }
+.setup-form code, .setup-note code { background: #f1f5f9; padding: 2px 5px; border-radius: 4px; font-size: 12px; }

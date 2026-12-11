@@ -35,6 +35,31 @@ def api_connection():
             pass
 
 
+def test_connection(host, port, username, password):
+    """Uji koneksi + autentikasi ke RouterOS (dipakai form setup).
+
+    Mengembalikan tuple (ok: bool, pesan: str).
+    """
+    try:
+        pool = routeros_api.RouterOsApiPool(
+            host=host,
+            username=username,
+            password=password,
+            port=port,
+            plaintext_login=True,
+            use_ssl=False,
+            ssl_verify=False,
+        )
+        api = pool.get_api()
+        try:
+            api.get_resource("/system/resource").get()
+        finally:
+            pool.disconnect()
+        return True, "Koneksi ke router berhasil."
+    except Exception as exc:  # noqa: BLE001
+        return False, f"Gagal terhubung ke router: {exc}"
+
+
 def _row(d):
     """Buat dict aman yang selalu berisi key yang dipakai template."""
     return {

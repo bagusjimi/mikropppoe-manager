@@ -1,6 +1,7 @@
 """Entry point untuk build .exe (PyInstaller).
 
-Menjalankan server dan menyiapkan .env di samping file .exe saat pertama kali.
+Menjalankan server. Bila .env belum ada, dibuat dari .env.example; pengaturan
+router diisi lewat halaman web (/setup) saat pertama kali dibuka.
 """
 import os
 import shutil
@@ -28,21 +29,16 @@ def main():
         example = os.path.join(resource_dir(), ".env.example")
         if os.path.exists(example):
             shutil.copyfile(example, env_path)
-        print("=" * 56)
-        print(" File .env dibuat. Isi kredensial router, simpan,")
-        print(" lalu jalankan aplikasi ini lagi.")
-        print(" Lokasi:", env_path)
-        print("=" * 56)
-        try:
-            if os.name == "nt":
-                os.startfile(env_path)  # type: ignore[attr-defined]
-        except OSError:
-            pass
-        input("Tekan Enter untuk keluar...")
-        return
+        print("[SETUP] Pengaturan router akan diisi lewat browser.")
 
     os.environ.setdefault("PORT", "5000")
     os.environ.setdefault("OPEN_BROWSER", "1")
+
+    port = os.environ["PORT"]
+    print("=" * 50)
+    print(f" Server: http://localhost:{port}")
+    print(" Browser akan terbuka otomatis. Tutup jendela ini untuk berhenti.")
+    print("=" * 50)
 
     from app import run_server
 

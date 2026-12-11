@@ -51,9 +51,7 @@ if not exist ".env" (
   if exist ".env.example" (
     copy ".env.example" ".env" >nul
     echo [!] File .env dibuat dari .env.example.
-    echo     Isi ROUTER_HOST / ROUTER_API_PORT / ROUTER_USER / ROUTER_PASSWORD.
-    echo.
-    notepad ".env"
+    echo     Pengaturan router diisi lewat browser (halaman setup) saat pertama kali dibuka.
   )
 )
 

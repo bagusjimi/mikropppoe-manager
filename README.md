@@ -6,6 +6,7 @@ dari dashboard web — tanpa harus buka Winbox.
 
 ## Fitur
 
+- 🚀 **Wizard setup pertama kali** — isi alamat, port API, username & password router langsung dari halaman web; tidak perlu mengedit file konfigurasi apa pun.
 - 📊 **Dashboard** — ringkasan total user, user online/offline, sesi aktif, statistik per service, user yang segera habis / sudah habis masa aktif.
 - 👤 **Manajemen User PPPoE** — tambah, edit, aktifkan/nonaktifkan, reset password, hapus.
 - 📡 **Sesi Aktif** — lihat user yang sedang online (IP, uptime, traffic) dan putuskan sesi.
@@ -96,12 +97,14 @@ cp .env.example .env
 2. Unduh proyek ini (klik **Code → Download ZIP**, ekstrak) atau `git clone`.
 3. **Klik dua kali `start.bat`**. Pertama kali dijalankan, skrip otomatis:
    - membuat `venv` dan memasang dependency,
-   - menyalin `.env.example` → `.env` lalu membuka Notepad untuk mengisi kredensial router.
-4. Setelah `.env` diisi, jalankan lagi `start.bat`. Browser otomatis terbuka di **http://localhost:5000**.
-5. Menghentikan server: tutup jendela CMD atau tekan `Ctrl+C`.
+   - menyalin `.env.example` → `.env` (jika belum ada).
+4. Browser otomatis terbuka di **http://localhost:5000**. Di **halaman pertama (setup)** isi
+   **alamat router, port API, username, dan password** router kamu, lalu klik **Simpan & Masuk**.
+5. Selesai — aplikasi langsung masuk dashboard. Tutup jendela CMD untuk menghentikan server.
 
 > Ganti port: `set PORT=8080` lalu jalankan `start.bat`.
 > Jika perintah `python` membuka Microsoft Store, install Python dari python.org dan centang “Add to PATH”.
+> Mengubah koneksi router di kemudian hari: menu **🔧 Pengaturan Router** di sidebar.
 
 ## Versi .exe (tanpa install Python)
 
@@ -110,8 +113,9 @@ Build `.exe` dibuat **otomatis oleh GitHub Actions** di runner Windows — kompu
 Cara mendapatkan:
 1. Buka tab **Actions** repo → workflow **“Build Windows EXE”** → pilih run terbaru (centang hijau).
 2. Unduh artifact **`MikroPPPoE-windows`** (zip berisi `MikroPPPoE.exe`), lalu ekstrak.
-3. **Klik dua kali `MikroPPPoE.exe`**. Pertama kali akan membuat `.env` di samping exe dan membuka Notepad — isi kredensial router, simpan, lalu jalankan lagi.
-4. Browser otomatis terbuka di **http://localhost:5000**.
+3. **Klik dua kali `MikroPPPoE.exe`** — browser otomatis terbuka. Bila `.env` belum ada, aplikasi
+   menampilkan **halaman setup**: isi alamat router, port API, username, dan password → **Simpan & Masuk**.
+4. Selesai — aplikasi langsung masuk dashboard. **Tidak perlu mengedit file apa pun.**
 
 Untuk rilis: buat tag `v1.0.0` (`git tag v1.0.0 && git push origin v1.0.0`) → `.exe` otomatis dilampirkan ke **Releases**.
 

@@ -5,8 +5,9 @@ import sys
 import traceback
 from datetime import datetime
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, redirect, render_template, request, url_for
 
+import config
 import masa_aktif
 import mikrotik
 from mikrotik import MikroTikError
@@ -46,6 +47,57 @@ def handle_unhandled(exc):
 @app.get("/")
 def dashboard_page():
     return render_template("dashboard.html")
+
+
+@app.before_request
+def require_setup():
+    # Selama konfigurasi router belum diisi, paksa ke halaman setup.
+    if request.path.startswith("/static") or request.path == "/setup":
+        return None
+    if not config.is_setup_complete():
+        return redirect(url_for("setup_page"))
+
+
+@app.get("/setup")
+def setup_page():
+    return render_template("setup.html", cfg=config.get_router_config(), error="")
+
+
+@app.post("/setup")
+def setup_save():
+    data = request.get_json(force=True, silent=True) or request.form
+    host = (data.get("host") or data.get("ROUTER_HOST") or "").strip()
+    try:
+        port = int((data.get("port") or data.get("ROUTER_API_PORT") or "8728"))
+        if not 1 <= port <= 65535:
+            raise ValueError
+    except (TypeError, ValueError):
+        port = 0
+    username = (data.get("username") or data.get("ROUTER_USER") or "").strip()
+    password = data.get("password") or data.get("ROUTER_PASSWORD") or ""
+
+    cfg = config.get_router_config()
+    if host:
+        cfg["host"] = host
+    if port:
+        cfg["port"] = port
+    if username:
+        cfg["username"] = username
+
+    if not host or not username:
+        return (
+            render_template("setup.html", cfg=cfg, error="Alamat router dan username wajib diisi."),
+            200,
+        )
+    if not 1 <= port <= 65535:
+        return render_template("setup.html", cfg=cfg, error="Port harus angka antara 1–65535."), 200
+
+    ok, message = mikrotik.test_connection(host, port, username, password)
+    if not ok:
+        return render_template("setup.html", cfg=cfg, error=message), 200
+
+    config.save_env_config(host, port, username, password)
+    return redirect(url_for("dashboard_page"))
 
 
 @app.get("/users")

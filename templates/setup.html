@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Pengaturan Router{% endblock %}
+{% block heading %}Pengaturan Router{% endblock %}
+{% block content %}
+<div class="panel">
+  <h2>Koneksi ke Router</h2>
+  <p class="setup-note">Isi informasi router MikroTik kamu. Data disimpan <strong>hanya di komputer ini</strong>
+     (file <code>.env</code>) dan hanya dikirim ke router kamu saat verifikasi.</p>
+
+  {% if error %}
+  <div class="alert error">{{ error }}</div>
+  {% endif %}
+
+  <form method="post" action="/setup" class="setup-form" autocomplete="off">
+    <label>Alamat router (IP atau domain)
+      <input type="text" name="host" value="{{ cfg.host }}" placeholder="mis. 192.168.88.1" required>
+    </label>
+    <label>Port API RouterOS
+      <input type="number" name="port" value="{{ cfg.port }}" min="1" max="65535" required>
+    </label>
+    <label>Username
+      <input type="text" name="username" value="{{ cfg.username }}" autocomplete="username" required>
+    </label>
+    <label>Password
+      <input type="password" name="password" placeholder="Password RouterOS" autocomplete="new-password" required>
+    </label>
+    <button type="submit" class="btn primary">Simpan & Masuk</button>
+    <p class="setup-note">Setelah disimpan, aplikasi menguji koneksi ke router terlebih dahulu.
+       Pastikan service API aktif di router: <code>/ip service set api disabled=no</code></p>
+  </form>
+</div>
+{% endblock %}
