@@ -16,7 +16,7 @@ dari dashboard web — tanpa harus buka Winbox.
 - 🔐 **Login admin aplikasi** — halaman login ringan, ganti password lewat halaman Pengaturan, semua halaman & API terlindungi.
 - 🖧 **Setup Jaringan / Quick Setup** — wizard konfigurasi router kosong (WAN DHCP atau IP statis, DHCP client, DNS, NAT) ala Winbox.
 - 🎨 **Template Login Hotspot** — unduh `login.html` modern & ringan (satu file, dua tab: Username & Voucher) lengkap dengan pratinjau.
-- 🎟 **Generator Voucher Hotspot** — buat 1–100 voucher sekaligus (username = password = kode acak), profile, masa aktif (mulai login pertama via `limit-uptime`), harga; lalu **cetak siap PDF (A4)** dengan pengaturan kolom, baris, margin, dan jarak kartu.
+- 🎟 **Generator Voucher Hotspot** — buat 1–100 voucher sekaligus (username = password = kode acak), profile, masa aktif (mulai login pertama via `limit-uptime`), harga; lalu **cetak siap PDF (A4)** dengan pengaturan kolom, baris, margin, dan jarak kartu. Voucher yang batas waktu online-nya habis **dihapus otomatis** oleh agent router (sekali pakai).
 
 ## Masa Aktif Otomatis (gaya Mikhmon — ditegakkan di ROUTER)
 

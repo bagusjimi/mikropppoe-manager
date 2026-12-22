@@ -7,7 +7,8 @@
   <p class="setup-note">
     Setiap voucher dibuat sebagai <strong>user hotspot</strong> dengan
     <strong>username = password = kode voucher</strong>. Gunakan template login hotspot bertab
-    <em>Voucher</em> agar client cukup mengetik kodenya.
+    <em>Voucher</em> agar client cukup mengetik kodenya. Voucher yang sudah habis dipakai
+    (batas waktu online tercapai) akan <strong>dihapus otomatis</strong> oleh agent router.
   </p>
 
   <div class="voucher-form">
@@ -146,7 +147,8 @@
 
     const msg = `Buat <b>${count}</b> voucher hotspot dengan profile <b>${esc(profile)}</b>?<br>` +
       `Masa aktif: <b>${days > 0 ? days + " hari (mulai login pertama)" : "tanpa batas"}</b>` +
-      (price > 0 ? ` · Harga: <b>${rupiah(price)}</b>` : "");
+      (price > 0 ? ` · Harga: <b>${rupiah(price)}</b>` : "") +
+      `<br>Voucher yang sudah habis akan dihapus otomatis dari router.`;
     await act(msg, "Ya, Buat Voucher", async () => {
       const r = await api("/api/voucher/generate", {
         method: "POST",

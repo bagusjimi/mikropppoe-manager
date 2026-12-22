@@ -59,12 +59,13 @@ def generate(count=10, length=6, prefix="", profile="default", validity_days=0,
     codes = _generate_codes(count, length, prefix, existing)
 
     limit_uptime = f"{validity_days}d" if validity_days > 0 else ""
+    comment = (note + hotspot.VOUCHER_MARK) if note else hotspot.VOUCHER_MARK
     made = []
     for code in codes:
         hotspot.create_user(
             code, code,
             profile=profile,
-            comment=note,
+            comment=comment,
             limit_uptime=limit_uptime,
         )
         made.append({

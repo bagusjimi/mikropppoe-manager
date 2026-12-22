@@ -11,6 +11,7 @@ from mikrotik import MikroTikError, api_connection
 from masa_aktif import build_comment, parse_expires, parse_note
 
 HS_ISO_MARK = ";hs_iso=1"
+VOUCHER_MARK = ";voucher=1"
 EXPIRY_SCRIPT = "app-hotspot-exp-check"
 EXPIRY_SCHEDULER = "app-run-hotspot-exp-check"
 _SYSTEM_USERS = {"default", "default-trial"}
@@ -206,12 +207,14 @@ def status(user):
     expires = parse_expires(comment)
     d = (expires - date.today()).days if expires else None
     isolated = bool(user.get("disabled")) and HS_ISO_MARK in comment
+    note = parse_note(comment).replace(VOUCHER_MARK, "").strip()
     return {
         "expires_at": expires.isoformat() if expires else "",
         "days_left": d,
         "expired": d is not None and d < 0,
         "isolated": isolated,
-        "note": parse_note(comment),
+        "note": note,
+        "voucher": VOUCHER_MARK in comment,
     }
 
 
@@ -297,6 +300,21 @@ EXPIRY_AGENT_SOURCE = r'''
             :log info "hotspot pulihkan $nm"
           }
         }
+      }
+    }
+  }
+}
+:foreach s in=[/ip hotspot user find] do={
+  :local c [/ip hotspot user get $s comment]
+  :if ([:typeof [:find $c ";voucher=1"]] = "num") do={
+    :local lim [/ip hotspot user get $s limit-uptime]
+    :if ($lim > 0s) do={
+      :local up [/ip hotspot user get $s uptime]
+      :if ($up >= $lim) do={
+        :local nm [/ip hotspot user get $s name]
+        :foreach a in=[/ip hotspot active find user=$nm] do={ /ip hotspot active remove $a }
+        /ip hotspot user remove $s
+        :log info "voucher habis dihapus $nm"
       }
     }
   }

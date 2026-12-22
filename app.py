@@ -95,9 +95,15 @@ def api_voucher_generate():
         )
     except ValueError as exc:
         return fail(str(exc))
+    try:
+        hotspot.install_expiry_agent()
+        agent_installed, agent_note = True, " Agent pembersih voucher terpasang di router."
+    except Exception as exc:  # noqa: BLE001
+        agent_installed = False
+        agent_note = f" Peringatan: agent hotspot gagal dipasang ({exc})."
     return ok(
-        {"vouchers": made, "count": len(made)},
-        f"{len(made)} voucher berhasil dibuat.",
+        {"vouchers": made, "count": len(made), "agent_installed": agent_installed},
+        f"{len(made)} voucher berhasil dibuat." + agent_note,
     )
 
 
