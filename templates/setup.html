@@ -24,9 +24,15 @@
     <label>Password
       <input type="password" name="password" placeholder="Password RouterOS" autocomplete="new-password" required>
     </label>
+    <label class="check">
+      <input type="checkbox" name="demo" {% if demo %}checked{% endif %}> ⚡ Mode Demo (Simulasi)
+    </label>
     <button type="submit" class="btn primary">Simpan & Masuk</button>
     <p class="setup-note">Setelah disimpan, aplikasi menguji koneksi ke router terlebih dahulu.
        Pastikan service API aktif di router: <code>/ip service set api disabled=no</code></p>
+    <p class="setup-note"><strong>Mode Demo</strong> memakai router contoh (simulasi) di dalam aplikasi —
+       kamu bisa mencoba semua menu & tombol bebas, <strong>tanpa menyentuh router asli</strong>.
+       Centang lalu klik "Simpan & Masuk" untuk masuk mode ini.</p>
   </form>
 </div>
 {% endblock %}

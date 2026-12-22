@@ -11,6 +11,7 @@ import config
 import hotspot
 import masa_aktif
 import mikrotik
+import network
 from mikrotik import MikroTikError
 
 BASE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
@@ -61,7 +62,14 @@ def require_setup():
 
 @app.get("/setup")
 def setup_page():
-    return render_template("setup.html", cfg=config.get_router_config(), error="")
+    return render_template(
+        "setup.html", cfg=config.get_router_config(), error="", demo=config.demo_mode()
+    )
+
+
+@app.context_processor
+def inject_demo_mode():
+    return {"demo_mode": config.demo_mode()}
 
 
 @app.post("/setup")
@@ -77,6 +85,12 @@ def setup_save():
     username = (data.get("username") or data.get("ROUTER_USER") or "").strip()
     password = data.get("password") or data.get("ROUTER_PASSWORD") or ""
 
+    want_demo = str(data.get("demo") or "").strip().lower() in ("1", "on", "true", "yes")
+    if want_demo:
+        config.set_demo_mode(True)
+        return redirect(url_for("dashboard_page"))
+    config.set_demo_mode(False)
+
     cfg = config.get_router_config()
     if host:
         cfg["host"] = host
@@ -87,15 +101,28 @@ def setup_save():
 
     if not host or not username:
         return (
-            render_template("setup.html", cfg=cfg, error="Alamat router dan username wajib diisi."),
+            render_template(
+                "setup.html",
+                cfg=cfg,
+                error="Alamat router dan username wajib diisi.",
+                demo=False,
+            ),
             200,
         )
     if not 1 <= port <= 65535:
-        return render_template("setup.html", cfg=cfg, error="Port harus angka antara 1–65535."), 200
+        return (
+            render_template(
+                "setup.html",
+                cfg=cfg,
+                error="Port harus angka antara 1–65535.",
+                demo=False,
+            ),
+            200,
+        )
 
     ok, message = mikrotik.test_connection(host, port, username, password)
     if not ok:
-        return render_template("setup.html", cfg=cfg, error=message), 200
+        return render_template("setup.html", cfg=cfg, error=message, demo=False), 200
 
     config.save_env_config(host, port, username, password)
     return redirect(url_for("dashboard_page"))
@@ -119,6 +146,11 @@ def profiles_page():
 @app.get("/hotspot")
 def hotspot_page():
     return render_template("hotspot.html")
+
+
+@app.get("/network")
+def network_page():
+    return render_template("network.html")
 
 
 # ---------- API: dashboard ----------
@@ -594,6 +626,274 @@ def api_hotspot_agent_install():
 def api_hotspot_agent_run():
     hotspot.run_expiry_agent()
     return ok(message="Script cek masa aktif hotspot dijalankan di router.")
+
+
+# ---------- API: Setup Jaringan (interface/bridge/pool/hotspot/pppoe) ----------
+@app.get("/api/network/info")
+def api_network_info():
+    return ok(network.router_info())
+
+
+@app.get("/api/network/interfaces")
+def api_network_interfaces():
+    return ok({"interfaces": network.list_interfaces(), "addresses": network.list_addresses()})
+
+
+@app.post("/api/network/addresses")
+def api_network_add_address():
+    data = request.get_json(force=True, silent=True) or {}
+    interface = (data.get("interface") or "").strip()
+    address = (data.get("address") or "").strip()
+    if not interface or not address:
+        return fail("Interface dan alamat IP wajib diisi.")
+    network.add_address(interface, address)
+    return ok(message=f"Alamat {address} dipasang di {interface}.")
+
+
+@app.delete("/api/network/addresses/<address_id>")
+def api_network_remove_address(address_id):
+    network.remove_address(address_id)
+    return ok(message="Alamat IP dihapus.")
+
+
+@app.get("/api/network/bridges")
+def api_network_bridges():
+    return ok(network.list_bridges())
+
+
+@app.post("/api/network/bridges")
+def api_network_create_bridge():
+    data = request.get_json(force=True, silent=True) or {}
+    name = (data.get("name") or "").strip()
+    if not name:
+        return fail("Nama bridge wajib diisi.")
+    network.create_bridge(name)
+    return ok(message=f"Bridge '{name}' dibuat.")
+
+
+@app.delete("/api/network/bridges/<name>")
+def api_network_delete_bridge(name):
+    network.delete_bridge(name)
+    return ok(message=f"Bridge '{name}' dihapus.")
+
+
+@app.post("/api/network/bridges/ports")
+def api_network_add_port():
+    data = request.get_json(force=True, silent=True) or {}
+    bridge = (data.get("bridge") or "").strip()
+    interface = (data.get("interface") or "").strip()
+    if not bridge or not interface:
+        return fail("Bridge dan interface wajib diisi.")
+    network.add_bridge_port(bridge, interface)
+    return ok(message=f"Interface '{interface}' masuk bridge '{bridge}'.")
+
+
+@app.delete("/api/network/bridges/ports/<port_id>")
+def api_network_remove_port(port_id):
+    network.remove_bridge_port(port_id)
+    return ok(message="Port bridge dihapus.")
+
+
+@app.get("/api/network/pools")
+def api_network_pools():
+    return ok(network.list_pools())
+
+
+@app.post("/api/network/pools")
+def api_network_create_pool():
+    data = request.get_json(force=True, silent=True) or {}
+    name = (data.get("name") or "").strip()
+    ranges = (data.get("ranges") or "").strip()
+    if not name:
+        return fail("Nama pool wajib diisi.")
+    if not ranges:
+        return fail("Rentang IP (ranges) wajib diisi. Contoh: 192.168.10.10-192.168.10.200")
+    try:
+        network.create_pool(name, ranges)
+    except network.MikroTikError as e:
+        return fail(str(e))
+    return ok(message=f"Pool '{name}' dibuat.")
+
+
+@app.delete("/api/network/pools/<name>")
+def api_network_delete_pool(name):
+    try:
+        network.delete_pool(name)
+    except network.MikroTikError as e:
+        return fail(str(e))
+    return ok(message=f"Pool '{name}' dihapus.")
+
+
+@app.get("/api/network/hotspot")
+def api_network_hotspot():
+    return ok(network.list_hotspot_servers())
+
+
+@app.post("/api/network/hotspot")
+def api_network_create_hotspot():
+    data = request.get_json(force=True, silent=True) or {}
+    name = (data.get("name") or "").strip()
+    interface = (data.get("interface") or "").strip()
+    address_pool = (data.get("address_pool") or "").strip()
+    if not name:
+        return fail("Nama server hotspot wajib diisi.")
+    if not interface:
+        return fail("Interface/bridge wajib diisi.")
+    try:
+        network.create_hotspot_server(name, interface, address_pool)
+    except network.MikroTikError as e:
+        return fail(str(e))
+    return ok(message=f"Server hotspot '{name}' dibuat.")
+
+
+@app.delete("/api/network/hotspot/<server_id>")
+def api_network_delete_hotspot(server_id):
+    network.delete_hotspot_server(server_id)
+    return ok(message="Server hotspot dihapus.")
+
+
+@app.get("/api/network/pppoe")
+def api_network_pppoe():
+    return ok(network.list_pppoe_servers())
+
+
+@app.post("/api/network/pppoe")
+def api_network_create_pppoe():
+    data = request.get_json(force=True, silent=True) or {}
+    service_name = (data.get("name") or data.get("service_name") or "").strip()
+    interface = (data.get("interface") or "").strip()
+    if not service_name:
+        return fail("Service name wajib diisi.")
+    if not interface:
+        return fail("Interface/bridge wajib diisi.")
+    try:
+        network.create_pppoe_server(service_name, interface)
+    except network.MikroTikError as e:
+        return fail(str(e))
+    return ok(message=f"Server PPPoE '{service_name}' dibuat.")
+
+
+@app.delete("/api/network/pppoe/<server_id>")
+def api_network_delete_pppoe(server_id):
+    network.delete_pppoe_server(server_id)
+    return ok(message="Server PPPoE dihapus.")
+
+
+# ---------- API: Setup Jaringan lanjutan (DHCP/profile hotspot/DNS/layanan/quick-setup) ----------
+@app.get("/api/network/dhcp")
+def api_network_dhcp():
+    return ok(network.list_dhcp_servers())
+
+
+@app.post("/api/network/dhcp")
+def api_network_create_dhcp():
+    data = request.get_json(force=True, silent=True) or {}
+    name = (data.get("name") or "").strip()
+    interface = (data.get("interface") or "").strip()
+    address_pool = (data.get("address_pool") or "").strip()
+    if not name or not interface or not address_pool:
+        return fail("Nama, interface, dan address-pool wajib diisi.")
+    try:
+        network.create_dhcp_server(name, interface, address_pool)
+    except network.MikroTikError as e:
+        return fail(str(e))
+    return ok(message=f"DHCP server '{name}' dibuat.")
+
+
+@app.post("/api/network/dhcp/<name>/enable")
+def api_network_dhcp_enable(name):
+    network.set_dhcp_enabled(name, True)
+    return ok(message=f"DHCP '{name}' diaktifkan.")
+
+
+@app.post("/api/network/dhcp/<name>/disable")
+def api_network_dhcp_disable(name):
+    network.set_dhcp_enabled(name, False)
+    return ok(message=f"DHCP '{name}' dinonaktifkan.")
+
+
+@app.delete("/api/network/dhcp/<name>")
+def api_network_delete_dhcp(name):
+    try:
+        network.delete_dhcp_server(name)
+    except network.MikroTikError as e:
+        return fail(str(e))
+    return ok(message=f"DHCP '{name}' dihapus.")
+
+
+@app.put("/api/network/hotspot/profile")
+def api_network_update_hotspot_profile():
+    data = request.get_json(force=True, silent=True) or {}
+    name = (data.get("name") or "").strip()
+    if not name:
+        return fail("Nama profile hotspot wajib diisi.")
+    try:
+        network.update_hotspot_user_profile(
+            name,
+            address_pool=(data.get("address_pool") or "").strip() or None,
+            shared_users=data.get("shared_users"),
+        )
+    except network.MikroTikError as e:
+        return fail(str(e))
+    return ok(message=f"Profile hotspot '{name}' diperbarui.")
+
+
+@app.put("/api/network/pppoe/<server_id>")
+def api_network_update_pppoe(server_id):
+    data = request.get_json(force=True, silent=True) or {}
+    default_profile = data.get("default_profile")
+    try:
+        network.update_pppoe_server(server_id, default_profile=default_profile)
+    except network.MikroTikError as e:
+        return fail(str(e))
+    return ok(message="Server PPPoE diperbarui.")
+
+
+@app.get("/api/network/dns")
+def api_network_dns():
+    return ok(network.get_dns())
+
+
+@app.post("/api/network/dns")
+def api_network_set_dns():
+    data = request.get_json(force=True, silent=True) or {}
+    servers = (data.get("servers") or "").strip()
+    if not servers:
+        return fail("Daftar DNS wajib diisi (mis. 1.1.1.1,8.8.8.8).")
+    network.set_dns(servers)
+    return ok(message=f"DNS diset: {servers}")
+
+
+@app.get("/api/network/services")
+def api_network_services():
+    return ok(network.list_services())
+
+
+@app.post("/api/network/services/<name>/enable")
+def api_network_service_enable(name):
+    network.set_service_disabled(name, False)
+    return ok(message=f"Layanan {name} diaktifkan.")
+
+
+@app.post("/api/network/services/<name>/disable")
+def api_network_service_disable(name):
+    network.set_service_disabled(name, True)
+    return ok(message=f"Layanan {name} dinonaktifkan.")
+
+
+@app.post("/api/network/quick-setup")
+def api_network_quick_setup():
+    data = request.get_json(force=True, silent=True) or {}
+    try:
+        logs = network.quick_setup(data)
+    except network.MikroTikError as e:
+        return fail(str(e))
+    ok_count = sum(1 for x in logs if x["ok"])
+    if ok_count == len(logs) and logs:
+        msg = "Setup selesai — semua langkah berhasil."
+    else:
+        msg = "Setup selesai dengan beberapa catatan."
+    return ok({"logs": logs, "ok_count": ok_count, "total": len(logs)}, msg)
 
 
 def run_server():

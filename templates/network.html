@@ -1,0 +1,561 @@
+{% extends "base.html" %}
+{% block title %}Setup Jaringan — Mikro Manager{% endblock %}
+{% block heading %}Setup Jaringan (Perangkat Router){% endblock %}
+{% block content %}
+  <div class="toolbar">
+    <button class="btn primary" onclick="openQuickSetup()">⚡ Setup Router dari Awal</button>
+    <button class="btn" onclick="load(true)">↻ Muat Ulang</button>
+  </div>
+
+  <div class="panel" id="info-panel">
+    <h2>Informasi Router</h2>
+    <p id="router-info" class="setup-note">Memuat…</p>
+  </div>
+
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <h2>Interface & Alamat IP</h2>
+      <button class="btn primary" onclick="openSetIp()">＋ Set IP Address</button>
+    </div>
+    <table>
+      <thead><tr>
+        <th>Interface</th><th>Tipe</th><th>Status</th><th>Alamat IP</th><th>Bridge</th>
+      </tr></thead>
+      <tbody id="if-body"></tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <h2>Bridge</h2>
+      <button class="btn primary" onclick="openCreateBridge()">＋ Buat Bridge</button>
+    </div>
+    <table>
+      <thead><tr><th>Bridge</th><th>Port (Interface)</th><th style="text-align:right">Aksi</th></tr></thead>
+      <tbody id="bridge-body"></tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <h2>IP Pool</h2>
+      <button class="btn primary" onclick="openCreatePool()">＋ Buat Pool</button>
+    </div>
+    <p class="setup-note">Pool dipakai untuk memberikan alamat IP ke klien Hotspot & PPPoE.</p>
+    <table>
+      <thead><tr><th>Nama</th><th>Ranges</th><th>Next Pool</th><th style="text-align:right">Aksi</th></tr></thead>
+      <tbody id="pool-body"></tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <h2>Server Hotspot</h2>
+      <button class="btn primary" onclick="openCreateHotspot()">＋ Buat Server Hotspot</button>
+    </div>
+    <table>
+      <thead><tr><th>Nama</th><th>Interface/Bridge</th><th>Profile</th><th style="text-align:right">Aksi</th></tr></thead>
+      <tbody id="hotspot-body"></tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <h2>Server PPPoE</h2>
+      <button class="btn primary" onclick="openCreatePppoe()">＋ Buat Server PPPoE</button>
+    </div>
+    <table>
+      <thead><tr><th>Service Name</th><th>Interface/Bridge</th><th>Status</th><th style="text-align:right">Aksi</th></tr></thead>
+      <tbody id="pppoe-body"></tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <h2>DHCP Server</h2>
+      <button class="btn primary" onclick="openCreateDhcp()">＋ Buat DHCP</button>
+    </div>
+    <p class="setup-note">DHCP memberi IP ke klien Hotspot. Harus aktif + memakai pool benar + punya entry DHCP network.</p>
+    <table>
+      <thead><tr><th>Nama</th><th>Interface</th><th>Address Pool</th><th>Status</th><th style="text-align:right">Aksi</th></tr></thead>
+      <tbody id="dhcp-body"></tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <h2>Profile Hotspot</h2>
+      <button class="btn" onclick="load()">↻</button>
+    </div>
+    <p class="setup-note">Perbaiki address-pool profil hotspot bila rusak (mis. nilai <code>*2</code> yang tidak valid → ganti ke nama pool).</p>
+    <table>
+      <thead><tr><th>Nama</th><th>Address Pool</th><th>Shared</th><th style="text-align:right">Aksi</th></tr></thead>
+      <tbody id="hsprof-body"></tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <h2>DNS</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <input type="text" id="dns-input" style="flex:1;min-width:220px;padding:9px 12px;border:1px solid var(--border);border-radius:8px" placeholder="mis. 1.1.1.1,8.8.8.8">
+      <button class="btn primary" onclick="setDns()">Simpan DNS</button>
+    </div>
+    <p class="setup-note" id="dns-info">Memuat…</p>
+  </div>
+
+  <div class="panel">
+    <h2>Layanan Router (keamanan)</h2>
+    <p class="setup-note">Matikan layanan yang tidak dipakai (telnet/ftp/www) agar tidak terbuka ke luar.</p>
+    <table>
+      <thead><tr><th>Layanan</th><th>Port</th><th>Status</th><th style="text-align:right">Aksi</th></tr></thead>
+      <tbody id="service-body"></tbody>
+    </table>
+  </div>
+{% endblock %}
+{% block scripts %}
+<script>
+  let info = {}, interfaces = [], addresses = [], bridges = [], pools = [], hotspots = [], pppoes = [];
+  let dhcps = [], hsprofiles = [], services = [], dns = {}, pppProfiles = [];
+
+  function esc(s) { const d = document.createElement("div"); d.textContent = s ?? ""; return d.innerHTML; }
+  function pill(ok, on, off) { return ok ? `<span class="pill green">${on}</span>` : `<span class="pill gray">${off}</span>`; }
+
+  async function load(showMsg = false) {
+    try {
+      const [i, ifs, br, pl, hs, pp, dh, hsp, sv, dn, ppr] = await Promise.all([
+        api("/api/network/info"),
+        api("/api/network/interfaces"),
+        api("/api/network/bridges"),
+        api("/api/network/pools"),
+        api("/api/network/hotspot"),
+        api("/api/network/pppoe"),
+        api("/api/network/dhcp"),
+        api("/api/hotspot/profiles"),
+        api("/api/network/services"),
+        api("/api/network/dns"),
+        api("/api/profiles"),
+      ]);
+      info = i.data; interfaces = ifs.data.interfaces; addresses = ifs.data.addresses;
+      bridges = br.data; pools = pl.data; hotspots = hs.data; pppoes = pp.data;
+      dhcps = dh.data; hsprofiles = hsp.data; services = sv.data; dns = dn.data; pppProfiles = ppr.data;
+      renderAll();
+      if (showMsg) toast("Data dimuat ulang.", "success");
+    } catch (e) { toast(e.message, "error"); }
+  }
+
+  function renderAll() {
+    document.getElementById("router-info").innerHTML =
+      `${esc(info.identity || "-")} &middot; RouterOS <b>${esc(info.version || "?")}</b> &middot; uptime <b>${esc(info.uptime || "?")}</b>`;
+    renderInterfaces(); renderBridges(); renderPools(); renderHotspots(); renderPppoes();
+    renderDhcp(); renderHsprof(); renderDns(); renderServices();
+  }
+
+  function renderInterfaces() {
+    const tb = document.getElementById("if-body");
+    if (!interfaces.length) { tb.innerHTML = `<tr><td colspan="5" class="empty">Tidak ada interface.</td></tr>`; return; }
+    tb.innerHTML = interfaces.map(it => {
+      const addrChips = (addresses.filter(a => a.interface === it.name))
+        .map(a => `<span class="pill blue">${esc(a.address)} <a href="#" onclick="event.preventDefault();delAddress('${a.id}')" title="Hapus">✕</a></span>`).join(" ") || "–";
+      return `<tr>
+        <td><strong>${esc(it.name)}</strong></td>
+        <td>${esc(it.type)}</td>
+        <td>${pill(it.running && !it.disabled, "Running", "Down")}</td>
+        <td>${addrChips}</td>
+        <td>${esc(it.bridge) || "–"}</td>
+      </tr>`;
+    }).join("");
+  }
+
+  function openSetIp(interfaceName) {
+    openModal("Set IP Address", `
+      <div class="field"><label>Interface</label>
+        <select id="n-ip-if">${interfaces.map(i => `<option value="${esc(i.name)}" ${i.name === interfaceName ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</select>
+      </div>
+      <div class="field"><label>Alamat IP + mask</label><input id="n-ip-addr" placeholder="mis. 192.168.10.1/24"></div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal()">Batal</button>
+        <button class="btn primary" id="n-ip-save">Simpan</button>
+      </div>`);
+    document.getElementById("n-ip-save").onclick = async () => {
+      try {
+        await api("/api/network/addresses", { method: "POST", body: {
+          interface: document.getElementById("n-ip-if").value,
+          address: document.getElementById("n-ip-addr").value.trim(),
+        }});
+        closeModal(); toast("Alamat IP dipasang.", "success"); load();
+      } catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  async function delAddress(id) {
+    if (!confirm("Hapus alamat IP ini?")) return;
+    try { await api("/api/network/addresses/" + id, { method: "DELETE" }); toast("Alamat IP dihapus.", "success"); load(); }
+    catch (e) { toast(e.message, "error"); }
+  }
+
+  function renderBridges() {
+    const tb = document.getElementById("bridge-body");
+    if (!bridges.length) { tb.innerHTML = `<tr><td colspan="3" class="empty">Belum ada bridge.</td></tr>`; return; }
+    tb.innerHTML = bridges.map(b => {
+      const ports = b.ports.map(p => `<span class="pill blue">${esc(p.interface)} <a href="#" onclick="event.preventDefault();delPort('${p.id}')" title="Hapus port">✕</a></span>`).join(" ") || "–";
+      return `<tr>
+        <td><strong>${esc(b.name)}</strong></td>
+        <td>${ports}</td>
+        <td style="text-align:right;white-space:nowrap">
+          <button class="btn small" onclick="openAddPort('${esc(b.name)}')">＋ Port</button>
+          <button class="btn small danger" onclick="delBridge('${esc(b.name)}')">🗑</button>
+        </td>
+      </tr>`;
+    }).join("");
+  }
+
+  function openCreateBridge() {
+    openModal("Buat Bridge", `
+      <div class="field"><label>Nama Bridge</label><input id="b-name" placeholder="mis. bridge-lan"></div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal()">Batal</button>
+        <button class="btn primary" id="b-save">Buat</button>
+      </div>`);
+    document.getElementById("b-save").onclick = async () => {
+      const name = document.getElementById("b-name").value.trim();
+      if (!name) { toast("Nama bridge wajib diisi.", "error"); return; }
+      try { await api("/api/network/bridges", { method: "POST", body: { name } }); closeModal(); toast(`Bridge '${name}' dibuat.`, "success"); load(); }
+      catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  function openAddPort(bridge) {
+    const free = interfaces.filter(i => !i.bridge);
+    const opts = free.length ? free.map(i => `<option value="${esc(i.name)}">${esc(i.name)}</option>`).join("")
+      : `<option value="">— tidak ada interface bebas —</option>`;
+    openModal(`Tambah Port ke ${esc(bridge)}`, `
+      <div class="field"><label>Interface</label><select id="bp-if">${opts}</select></div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal()">Batal</button>
+        <button class="btn primary" id="bp-save">Tambahkan</button>
+      </div>`);
+    document.getElementById("bp-save").onclick = async () => {
+      const interfaceName = document.getElementById("bp-if").value;
+      if (!interfaceName) { toast("Pilih interface terlebih dahulu.", "error"); return; }
+      try { await api("/api/network/bridges/ports", { method: "POST", body: { bridge, interface: interfaceName } }); closeModal(); toast(`Interface '${interfaceName}' masuk bridge.`, "success"); load(); }
+      catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  async function delPort(portId) {
+    if (!confirm("Keluarkan port ini dari bridge?")) return;
+    try { await api("/api/network/bridges/ports/" + portId, { method: "DELETE" }); toast("Port dikeluarkan.", "success"); load(); }
+    catch (e) { toast(e.message, "error"); }
+  }
+
+  async function delBridge(name) {
+    if (!confirm(`Hapus bridge "${name}"? (kosongkan port dahulu bila ada)`, )) return;
+    try { await api("/api/network/bridges/" + encodeURIComponent(name), { method: "DELETE" }); toast(`Bridge '${name}' dihapus.`, "success"); load(); }
+    catch (e) { toast(e.message, "error"); }
+  }
+
+  function renderPools() {
+    const tb = document.getElementById("pool-body");
+    if (!pools.length) { tb.innerHTML = `<tr><td colspan="4" class="empty">Belum ada IP pool.</td></tr>`; return; }
+    tb.innerHTML = pools.map(p => `<tr>
+      <td><strong>${esc(p.name)}</strong></td>
+      <td>${esc(p.ranges)}</td>
+      <td>${esc(p.next_pool) || "–"}</td>
+      <td style="text-align:right"><button class="btn small danger" onclick="delPool('${esc(p.name)}')">🗑</button></td>
+    </tr>`).join("");
+  }
+
+  function openCreatePool() {
+    openModal("Buat IP Pool", `
+      <div class="field"><label>Nama Pool</label><input id="p-name" placeholder="mis. pool-hotspot"></div>
+      <div class="field"><label>Ranges</label><input id="p-range" placeholder="mis. 192.168.10.10-192.168.10.200"></div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal()">Batal</button>
+        <button class="btn primary" id="p-save">Buat</button>
+      </div>`);
+    document.getElementById("p-save").onclick = async () => {
+      const name = document.getElementById("p-name").value.trim();
+      const ranges = document.getElementById("p-range").value.trim();
+      if (!name || !ranges) { toast("Nama dan rentang IP wajib diisi.", "error"); return; }
+      try { await api("/api/network/pools", { method: "POST", body: { name, ranges } }); closeModal(); toast(`Pool '${name}' dibuat.`, "success"); load(); }
+      catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  async function delPool(name) {
+    if (!confirm(`Hapus pool "${name}"? (Tidak bisa bila masih dipakai server/DHCP)`)) return;
+    try { await api("/api/network/pools/" + encodeURIComponent(name), { method: "DELETE" }); toast(`Pool '${name}' dihapus.`, "success"); load(); }
+    catch (e) { toast(e.message, "error"); }
+  }
+
+  function renderHotspots() {
+    const tb = document.getElementById("hotspot-body");
+    if (!hotspots.length) { tb.innerHTML = `<tr><td colspan="4" class="empty">Belum ada server hotspot.</td></tr>`; return; }
+    tb.innerHTML = hotspots.map(s => `<tr>
+      <td><strong>${esc(s.name)}</strong> ${s.disabled ? '<span class="pill red">nonaktif</span>' : ''}</td>
+      <td>${esc(s.interface)}</td>
+      <td>${esc(s.profile) || "–"}</td>
+      <td style="text-align:right"><button class="btn small danger" onclick="delHotspot('${s.id}','${esc(s.name)}')">🗑</button></td>
+    </tr>`).join("");
+  }
+
+  function openCreateHotspot() {
+    const ifOpts = interfaces.map(i => `<option value="${esc(i.name)}">${esc(i.name)}</option>`).join("");
+    const poolOpts = pools.map(p => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join("");
+    openModal("Buat Server Hotspot", `
+      <div class="field"><label>Nama</label><input id="h-name" placeholder="mis. hotspot1"></div>
+      <div class="field"><label>Interface/Bridge</label><select id="h-if">${ifOpts}</select></div>
+      <div class="field"><label>IP Pool (opsional)</label><select id="h-pool"><option value="">— tanpa pool —</option>${poolOpts}</select></div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal()">Batal</button>
+        <button class="btn primary" id="h-save">Buat</button>
+      </div>`);
+    document.getElementById("h-save").onclick = async () => {
+      try {
+        await api("/api/network/hotspot", { method: "POST", body: {
+          name: document.getElementById("h-name").value.trim(),
+          interface: document.getElementById("h-if").value,
+          address_pool: document.getElementById("h-pool").value,
+        }});
+        closeModal(); toast("Server hotspot dibuat.", "success"); load();
+      } catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  async function delHotspot(id, name) {
+    if (!confirm(`Hapus server hotspot "${name}"?`)) return;
+    try { await api("/api/network/hotspot/" + id, { method: "DELETE" }); toast("Server hotspot dihapus.", "success"); load(); }
+    catch (e) { toast(e.message, "error"); }
+  }
+
+  function renderPppoes() {
+    const tb = document.getElementById("pppoe-body");
+    if (!pppoes.length) { tb.innerHTML = `<tr><td colspan="4" class="empty">Belum ada server PPPoE.</td></tr>`; return; }
+    tb.innerHTML = pppoes.map(s => `<tr>
+      <td><strong>${esc(s.name)}</strong></td>
+      <td>${esc(s.interface)}</td>
+      <td>${s.disabled ? '<span class="pill red">nonaktif</span>' : '<span class="pill green">aktif</span>'}</td>
+      <td style="text-align:right;white-space:nowrap">
+        <button class="btn small" onclick="openEditPppoe('${s.id}','${esc(s.name)}')">⚙</button>
+        <button class="btn small danger" onclick="delPppoe('${s.id}','${esc(s.name)}')">🗑</button>
+      </td>
+    </tr>`).join("");
+  }
+
+  function openCreatePppoe() {
+    const ifOpts = interfaces.map(i => `<option value="${esc(i.name)}">${esc(i.name)}</option>`).join("");
+    openModal("Buat Server PPPoE", `
+      <div class="field"><label>Service Name *</label><input id="pp-name" placeholder="mis. PPPoE"></div>
+      <div class="field"><label>Interface/Bridge</label><select id="pp-if">${ifOpts}</select></div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal()">Batal</button>
+        <button class="btn primary" id="pp-save">Buat</button>
+      </div>`);
+    document.getElementById("pp-save").onclick = async () => {
+      try {
+        await api("/api/network/pppoe", { method: "POST", body: {
+          name: document.getElementById("pp-name").value.trim(),
+          interface: document.getElementById("pp-if").value,
+        }});
+        closeModal(); toast("Server PPPoE dibuat.", "success"); load();
+      } catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  async function delPppoe(id, name) {
+    if (!confirm(`Hapus server PPPoE "${name}"?`)) return;
+    try { await api("/api/network/pppoe/" + id, { method: "DELETE" }); toast("Server PPPoE dihapus.", "success"); load(); }
+    catch (e) { toast(e.message, "error"); }
+  }
+
+  // ---- DHCP ----
+  function renderDhcp() {
+    const tb = document.getElementById("dhcp-body");
+    if (!dhcps.length) { tb.innerHTML = `<tr><td colspan="5" class="empty">Belum ada DHCP server.</td></tr>`; return; }
+    tb.innerHTML = dhcps.map(d => `<tr>
+      <td><strong>${esc(d.name)}</strong></td>
+      <td>${esc(d.interface)}</td>
+      <td>${esc(d.address_pool) || "–"}</td>
+      <td>${d.disabled ? '<span class="pill red">nonaktif</span>' : '<span class="pill green">aktif</span>'}</td>
+      <td style="text-align:right;white-space:nowrap">
+        ${d.disabled
+          ? `<button class="btn small" onclick="toggleDhcp('${esc(d.name)}', true)">▶ Aktifkan</button>`
+          : `<button class="btn small" onclick="toggleDhcp('${esc(d.name)}', false)">⏸ Nonaktifkan</button>`}
+        <button class="btn small danger" onclick="delDhcp('${esc(d.name)}')">🗑</button>
+      </td>
+    </tr>`).join("");
+  }
+
+  function openCreateDhcp() {
+    const ifOpts = interfaces.map(i => `<option value="${esc(i.name)}">${esc(i.name)}</option>`).join("");
+    const poolOpts = pools.map(p => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join("");
+    openModal("Buat DHCP Server", `
+      <div class="field"><label>Nama</label><input id="dh-name" placeholder="mis. dhcp-hotspot"></div>
+      <div class="field"><label>Interface</label><select id="dh-if">${ifOpts}</select></div>
+      <div class="field"><label>Address Pool</label><select id="dh-pool">${poolOpts}</select></div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal()">Batal</button>
+        <button class="btn primary" id="dh-save">Buat</button>
+      </div>`);
+    document.getElementById("dh-save").onclick = async () => {
+      try {
+        await api("/api/network/dhcp", { method: "POST", body: {
+          name: document.getElementById("dh-name").value.trim(),
+          interface: document.getElementById("dh-if").value,
+          address_pool: document.getElementById("dh-pool").value,
+        }});
+        closeModal(); toast("DHCP dibuat.", "success"); load();
+      } catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  async function toggleDhcp(name, enable) {
+    try { await api(`/api/network/dhcp/${encodeURIComponent(name)}/${enable ? "enable" : "disable"}`, { method: "POST" }); toast(enable ? "DHCP diaktifkan." : "DHCP dinonaktifkan.", "success"); load(); }
+    catch (e) { toast(e.message, "error"); }
+  }
+
+  async function delDhcp(name) {
+    if (!confirm(`Hapus DHCP "${name}"?`)) return;
+    try { await api("/api/network/dhcp/" + encodeURIComponent(name), { method: "DELETE" }); toast("DHCP dihapus.", "success"); load(); }
+    catch (e) { toast(e.message, "error"); }
+  }
+
+  // ---- Profile Hotspot ----
+  function renderHsprof() {
+    const tb = document.getElementById("hsprof-body");
+    if (!hsprofiles.length) { tb.innerHTML = `<tr><td colspan="4" class="empty">Tidak ada profile hotspot.</td></tr>`; return; }
+    tb.innerHTML = hsprofiles.map(p => `<tr>
+      <td><strong>${esc(p.name)}</strong></td>
+      <td>${esc(p.address_pool) || "–"}</td>
+      <td>${esc(p.shared_users) || "–"}</td>
+      <td style="text-align:right"><button class="btn small" onclick="editHsProfile('${esc(p.name)}')">⚙ Set Pool</button></td>
+    </tr>`).join("");
+  }
+
+  function editHsProfile(name) {
+    const p = hsprofiles.find(x => x.name === name);
+    const poolOpts = pools.map(x => `<option value="${esc(x.name)}" ${x.name === (p && p.address_pool) ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+    openModal(`Profile Hotspot: ${esc(name)}`, `
+      <div class="field"><label>Address Pool</label><select id="hsp-pool"><option value="">— kosongkan —</option>${poolOpts}</select></div>
+      <div class="field"><label>Shared Users</label><input id="hsp-shared" type="number" min="1" value="${esc((p && p.shared_users) || "1")}"></div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal()">Batal</button>
+        <button class="btn primary" id="hsp-save">Simpan</button>
+      </div>`);
+    document.getElementById("hsp-save").onclick = async () => {
+      try {
+        await api("/api/network/hotspot/profile", { method: "PUT", body: {
+          name,
+          address_pool: document.getElementById("hsp-pool").value,
+          shared_users: document.getElementById("hsp-shared").value,
+        }});
+        closeModal(); toast("Profile hotspot diperbarui.", "success"); load();
+      } catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  // ---- DNS ----
+  function renderDns() {
+    document.getElementById("dns-input").value = dns.servers || "";
+    document.getElementById("dns-info").textContent = dns.servers
+      ? `DNS aktif: ${dns.servers} · dynamic: ${dns.dynamic_servers || "-"}`
+      : "DNS belum diset.";
+  }
+
+  async function setDns() {
+    const servers = document.getElementById("dns-input").value.trim();
+    if (!servers) { toast("Daftar DNS wajib diisi.", "error"); return; }
+    try { await api("/api/network/dns", { method: "POST", body: { servers } }); toast(`DNS diset: ${servers}`, "success"); load(); }
+    catch (e) { toast(e.message, "error"); }
+  }
+
+  // ---- Layanan (keamanan) ----
+  function renderServices() {
+    const tb = document.getElementById("service-body");
+    if (!services.length) { tb.innerHTML = `<tr><td colspan="4" class="empty">Tidak ada layanan.</td></tr>`; return; }
+    tb.innerHTML = services.map(s => `<tr>
+      <td><strong>${esc(s.name)}</strong></td>
+      <td>${esc(s.port)}</td>
+      <td>${s.disabled ? '<span class="pill red">mati</span>' : '<span class="pill green">aktif</span>'}</td>
+      <td style="text-align:right">
+        ${s.disabled
+          ? `<button class="btn small" onclick="toggleService('${esc(s.name)}', true)">▶ Aktifkan</button>`
+          : `<button class="btn small danger" onclick="toggleService('${esc(s.name)}', false)">⏸ Matikan</button>`}
+      </td>
+    </tr>`).join("");
+  }
+
+  async function toggleService(name, enable) {
+    try { await api(`/api/network/services/${encodeURIComponent(name)}/${enable ? "enable" : "disable"}`, { method: "POST" }); toast(enable ? "Layanan diaktifkan." : "Layanan dimatikan.", "success"); load(); }
+    catch (e) { toast(e.message, "error"); }
+  }
+
+  // ---- Edit server PPPoE ----
+  function openEditPppoe(id, service) {
+    const opts = pppProfiles.map(p => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join("");
+    openModal(`Server PPPoE: ${esc(service)}`, `
+      <div class="field"><label>Default Profile</label><select id="pp-dprof">${opts}</select></div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal()">Batal</button>
+        <button class="btn primary" id="pp-dsave">Simpan</button>
+      </div>`);
+    document.getElementById("pp-dsave").onclick = async () => {
+      try {
+        await api("/api/network/pppoe/" + id, { method: "PUT", body: { default_profile: document.getElementById("pp-dprof").value } });
+        closeModal(); toast("Server PPPoE diperbarui.", "success"); load();
+      } catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  // ---- Quick Setup (router baru/kosong) ----
+  function openQuickSetup() {
+    const ifOpts = interfaces.map(i => `<option value="${esc(i.name)}" ${i.name === "ether1" ? "selected" : ""}>${esc(i.name)}</option>`).join("");
+    openModal("⚡ Setup Router dari Awal (Hotspot + PPPoE)", `
+      <p class="setup-note" style="margin-top:0">Isi parameter lalu klik "Jalankan". Idempotent — yang sudah ada tidak digandakan. Untuk MikroTik baru/kosong.</p>
+      <div class="field"><label>Nama Router (identity)</label><input id="qs-identity" value="${esc(info.identity || "")}"></div>
+      <div class="field"><label>Interface WAN (uplink internet)</label><select id="qs-wan">${ifOpts}</select></div>
+      <div class="field"><label>Interface LAN (masuk ke bridge)</label><div id="qs-lan" style="display:flex;flex-wrap:wrap;gap:6px">${interfaces.map(i => `<label style="display:flex;gap:4px;font-weight:400"><input type="checkbox" value="${esc(i.name)}"> ${esc(i.name)}</label>`).join("")}</div></div>
+      <div class="field"><label>Nama Bridge</label><input id="qs-bridge" value="bridge-lan"></div>
+      <div class="field"><label>Subnet PPPoE</label><input id="qs-pppoe-sub" value="50.50.50.0/24"></div>
+      <div class="field"><label>Subnet Hotspot</label><input id="qs-hot-sub" value="192.168.88.0/24"></div>
+      <div class="field"><label>Service Name PPPoE</label><input id="qs-pppoe-svc" value="PPPoE"></div>
+      <div class="field"><label>Nama Server Hotspot</label><input id="qs-hs-name" value="hotspot1"></div>
+      <div class="field"><label>DNS</label><input id="qs-dns" value="1.1.1.1,8.8.8.8"></div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal()">Tutup</button>
+        <button class="btn primary" id="qs-run">Jalankan Setup</button>
+      </div>`);
+    document.getElementById("qs-run").onclick = runQuickSetup;
+  }
+
+  async function runQuickSetup() {
+    const lan = [...document.querySelectorAll("#qs-lan input:checked")].map(x => x.value);
+    const body = {
+      identity: document.getElementById("qs-identity").value.trim(),
+      wan_interface: document.getElementById("qs-wan").value,
+      lan_interfaces: lan,
+      bridge_name: document.getElementById("qs-bridge").value.trim(),
+      pppoe_subnet: document.getElementById("qs-pppoe-sub").value.trim(),
+      hotspot_subnet: document.getElementById("qs-hot-sub").value.trim(),
+      pppoe_service: document.getElementById("qs-pppoe-svc").value.trim(),
+      hotspot_name: document.getElementById("qs-hs-name").value.trim(),
+      dns_server: document.getElementById("qs-dns").value.trim(),
+    };
+    const btn = document.getElementById("qs-run");
+    btn.disabled = true; btn.textContent = "Menjalankan…";
+    try {
+      const r = await api("/api/network/quick-setup", { method: "POST", body });
+      const rows = r.data.logs.map(x => `<li style="color:${x.ok ? "var(--green)" : "var(--red)"}">${x.ok ? "✔" : "✘"} <b>${esc(x.step)}</b> — ${esc(x.detail)}</li>`).join("");
+      document.getElementById("modal-body").innerHTML =
+        `<p><b>${esc(r.message)}</b> (${r.data.ok_count}/${r.data.total})</p><ul style="list-style:none;padding-left:0">${rows}</ul><div style="margin-top:10px"><button class="btn" onclick="closeModal()">Tutup</button> <button class="btn primary" onclick="load();closeModal()">Muat Ulang</button></div>`;
+    } catch (e) {
+      toast(e.message, "error");
+    } finally {
+      btn.disabled = false; btn.textContent = "Jalankan Setup";
+    }
+  }
+
+  load();
+  setInterval(() => load(), 30000);
+</script>
+{% endblock %}
