@@ -23,8 +23,22 @@ def get_router_config():
     }
 
 
+def demo_mode():
+    """Mode Demo: aplikasi memakai simulator router, tidak menyentuh router asli."""
+    return os.environ.get("DEMO_MODE", "0") == "1"
+
+
+def set_demo_mode(enabled):
+    val = "1" if enabled else "0"
+    os.environ["DEMO_MODE"] = val
+    if set_key is not None:
+        set_key(ENV_PATH, "DEMO_MODE", val, quote_mode="never")
+
+
 def is_setup_complete():
-    """True bila konfigurasi router sudah diisi (bukan placeholder)."""
+    """True bila konfigurasi router sudah diisi (bukan placeholder), atau Mode Demo aktif."""
+    if demo_mode():
+        return True
     cfg = get_router_config()
     password = (cfg["password"] or "").strip()
     return bool(password and password not in UNSET_PASSWORDS) and bool(cfg["host"].strip())

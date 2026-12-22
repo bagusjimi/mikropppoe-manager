@@ -3,7 +3,7 @@ from contextlib import contextmanager
 
 import routeros_api
 
-from config import get_router_config
+from config import demo_mode, get_router_config
 
 
 class MikroTikError(Exception):
@@ -12,6 +12,11 @@ class MikroTikError(Exception):
 
 @contextmanager
 def api_connection():
+    if demo_mode():
+        from fake_router import fake_connection
+        with fake_connection() as api:
+            yield api
+        return
     cfg = get_router_config()
     try:
         pool = routeros_api.RouterOsApiPool(
@@ -40,6 +45,8 @@ def test_connection(host, port, username, password):
 
     Mengembalikan tuple (ok: bool, pesan: str).
     """
+    if demo_mode():
+        return True, "Mode Demo aktif — koneksi disimulasikan, router tidak disentuh."
     try:
         pool = routeros_api.RouterOsApiPool(
             host=host,

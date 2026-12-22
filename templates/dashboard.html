@@ -1,37 +1,53 @@
 {% extends "base.html" %}
-{% block title %}Dashboard — PPPoE Manager{% endblock %}
+{% block title %}Dashboard — Mikro Manager{% endblock %}
 {% block heading %}Dashboard{% endblock %}
 {% block content %}
-  <div class="cards">
-    <div class="card"><div class="label">Total User</div><div class="value blue" id="st-total">–</div><div class="sub">seluruh secret</div></div>
-    <div class="card"><div class="label">User Aktif (enable)</div><div class="value green" id="st-enabled">–</div><div class="sub">siap dipakai</div></div>
-    <div class="card"><div class="label">User Online</div><div class="value" id="st-online">–</div><div class="sub" id="st-online-sub">sesi aktif</div></div>
-    <div class="card"><div class="label">User Nonaktif</div><div class="value red" id="st-disabled">–</div><div class="sub">disable/offline</div></div>
-    <div class="card"><div class="label">Profile</div><div class="value amber" id="st-profiles">–</div><div class="sub">paket bandwidth</div></div>
-    <div class="card"><div class="label">Segera Habis (≤3 hari)</div><div class="value amber" id="st-expiring">–</div><div class="sub">perlu ditagih</div></div>
-    <div class="card"><div class="label">Masa Aktif Habis</div><div class="value red" id="st-expired">–</div><div class="sub">sudah diisolir</div></div>
-  </div>
-
-  <div class="panel">
-    <h2>Statistik per Service</h2>
-    <div id="service-chart" class="empty">Memuat data…</div>
-  </div>
-
-  <div class="panel">
-    <h2>Script Isolir di Router (Mikhmon-style)</h2>
-    <div id="agent-box" class="empty">Memuat status…</div>
-    <div class="toolbar" style="margin-top:12px">
-      <button class="btn primary" onclick="installAgent()">🛡 Pasang / Update Script</button>
-      <button class="btn" onclick="runAgent()">▶ Jalankan Sekarang</button>
+  <div class="two-col">
+    <div class="panel">
+      <h2>🔷 PPPoE</h2>
+      <div class="mini-cards">
+        <div class="mini-card"><div class="v blue" id="pp-total">–</div><div class="l">Total User</div></div>
+        <div class="mini-card"><div class="v green" id="pp-enabled">–</div><div class="l">Aktif (Enable)</div></div>
+        <div class="mini-card"><div class="v" id="pp-online">–</div><div class="l">Online</div></div>
+        <div class="mini-card"><div class="v amber" id="pp-isolir">–</div><div class="l">Isolir / Habis</div></div>
+      </div>
+      <p class="setup-note">Sesi aktif: <b id="pp-sessions">–</b> · Segera habis (≤3 hari): <b id="pp-expiring">–</b>
+        &nbsp;<a href="/users">Kelola User →</a></p>
     </div>
-    <p style="margin-top:8px;color:#6b7280;font-size:13px">
-      Script + jadwal (scheduler) dipasang di MikroTik. Isolir tetap berjalan walau aplikasi ini mati.
-      Aplikasi hanya menulis <code>expire=YYYY-MM-DD</code> ke comment user.
-    </p>
+    <div class="panel">
+      <h2>📶 Hotspot</h2>
+      <div class="mini-cards">
+        <div class="mini-card"><div class="v blue" id="hs-total">–</div><div class="l">Total User</div></div>
+        <div class="mini-card"><div class="v green" id="hs-enabled">–</div><div class="l">Aktif (Enable)</div></div>
+        <div class="mini-card"><div class="v" id="hs-online">–</div><div class="l">Online (Sesi)</div></div>
+        <div class="mini-card"><div class="v amber" id="hs-isolir">–</div><div class="l">Isolir</div></div>
+      </div>
+      <p class="setup-note">Masa aktif terkelola: <b id="hs-tracked">–</b> · Sudah habis: <b id="hs-expired">–</b>
+        &nbsp;<a href="/hotspot">Kelola Hotspot →</a></p>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="panel">
+      <h2>🛡 Otomatisasi Isolir PPPoE</h2>
+      <div id="agent-box-ppoe" class="empty">Memuat status…</div>
+      <div class="toolbar" style="margin-top:12px">
+        <button class="btn primary" onclick="installAgent('ppoe')">📜 Pasang / Update Script</button>
+        <button class="btn" onclick="runAgent('ppoe')">▶ Jalankan Sekarang</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>📶 Otomatisasi Isolir Hotspot</h2>
+      <div id="agent-box-hs" class="empty">Memuat status…</div>
+      <div class="toolbar" style="margin-top:12px">
+        <button class="btn primary" onclick="installAgent('hs')">📜 Pasang / Update Script</button>
+        <button class="btn" onclick="runAgent('hs')">▶ Jalankan Sekarang</button>
+      </div>
+    </div>
   </div>
 
   <div class="panel">
-    <h2>Penanganan Jatuh Tempo (Isolir)</h2>
+    <h2>Penanganan Jatuh Tempo PPPoE (Profil ISOLIR)</h2>
     <div id="isolir-info" class="empty">Memuat…</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:14px">
       <label style="font-size:13px;color:#374151">Batas kecepatan (rate-limit)
@@ -53,11 +69,16 @@
       <button class="btn" onclick="quickRate('256k/256k')">256k</button>
       <button class="btn primary" onclick="saveRate()">Simpan</button>
     </div>
-    <p style="margin-top:8px;color:#6b7280;font-size:13px">
-      User yang jatuh tempo dipindah ke profil <b id="isolir-name">ISOLIR</b> dan dibatasi kecepatannya.
-      <b>Pool &amp; Gateway wajib diisi</b> agar user isolir tetap dapat IP (sama seperti profil normal, mis. <code>pool-pppoe</code> / <code>50.50.50.1</code>).
-      Saat ini <b id="isolir-count">0</b> user terisolir.
-    </p>
+  </div>
+
+  <div class="panel">
+    <h2>Kesehatan Jaringan</h2>
+    <table>
+      <thead><tr><th>Komponen</th><th>Nilai</th></tr></thead>
+      <tbody id="net-body">
+        <tr><td colspan="2" class="empty">Memuat…</td></tr>
+      </tbody>
+    </table>
   </div>
 
   <div class="panel">
@@ -73,116 +94,108 @@
 {% endblock %}
 {% block scripts %}
 <script>
+  function setText(id, v) { const el = document.getElementById(id); if (el) el.textContent = v ?? "–"; }
+  function esc(s) { const d = document.createElement("div"); d.textContent = s ?? ""; return d.innerHTML; }
+
   async function load() {
     try {
-      const d = await api("/api/dashboard");
-      setText("st-total", d.data.total_users);
-      setText("st-enabled", d.data.enabled_users);
-      setText("st-online", d.data.online_users);
-      setText("st-disabled", d.data.disabled_users);
-      setText("st-profiles", d.data.profiles);
-      setText("st-expiring", d.data.expiring_soon ?? 0);
-      setText("st-expired", d.data.expired_subscriptions ?? 0);
-      setText("isolir-count", d.data.isolated_users ?? 0);
-      setText("st-online-sub", d.data.active_sessions + " sesi aktif");
+      const d = await api("/api/dashboard").then(r => r.data);
+      setText("pp-total", d.total_users);
+      setText("pp-enabled", d.enabled_users);
+      setText("pp-online", d.online_users);
+      setText("pp-isolir", d.isolated_users ?? 0);
+      setText("pp-sessions", d.active_sessions);
+      setText("pp-expiring", d.expiring_soon ?? 0);
 
-      const c = d.data.service_count || {};
-      const keys = Object.keys(c);
-      const box = document.getElementById("service-chart");
-      if (!keys.length) { box.textContent = "Tidak ada data."; box.className="empty"; }
-      else {
-        box.className = "";
-        box.innerHTML = Object.entries(c).map(([k, v]) =>
-          `<div style="display:inline-flex;align-items:center;gap:8px;background:#f3f4f6;border-radius:10px;padding:8px 16px;margin-right:10px;margin-bottom:10px">
-             <span style="font-weight:700;font-size:16px;color:#111827">${v}</span>
-             <span style="color:#6b7280;font-size:13px;text-transform:uppercase">${k}</span>
-           </div>`).join("");
-      }
+      const hs = d.hotspot || {};
+      setText("hs-total", hs.total_users ?? 0);
+      setText("hs-enabled", hs.enabled_users ?? 0);
+      setText("hs-online", hs.active_sessions ?? 0);
+      setText("hs-isolir", hs.isolated_users ?? 0);
+      setText("hs-tracked", (hs.tracked_subscriptions ?? 0) + " akun");
+      setText("hs-expired", hs.expired_subscriptions ?? 0);
       setText("info-conn", "Terhubung ✓");
     } catch (e) {
       setText("info-conn", e.message);
     }
     setText("info-time", new Date().toLocaleString("id-ID"));
   }
-  function setText(id, v) { document.getElementById(id).textContent = v; }
 
-  async function loadAgent() {
+  async function loadAgent(kind) {
+    const box = document.getElementById(kind === "ppoe" ? "agent-box-ppoe" : "agent-box-hs");
     try {
-      const a = await api("/api/agent/status");
-      const d = a.data;
-      const box = document.getElementById("agent-box");
+      const path = kind === "ppoe" ? "/api/agent/status" : "/api/hotspot/agent/status";
+      const d = (await api(path)).data;
       box.className = "";
       box.innerHTML = d.installed
-        ? `<span class="pill green">Terpasang</span> &middot; interval <b>${d.interval || "-"}</b> &middot; dijalankan <b>${d.run_count || 0}×</b>`
-        : `<span class="pill red">Belum terpasang</span> &middot; klik "Pasang / Update Script"`;
-    } catch (e) {
-      document.getElementById("agent-box").textContent = e.message;
-    }
+        ? `<span class="pill green">Terpasang</span> · interval <b>${esc(d.interval || "-")}</b> · dijalankan <b>${esc(d.run_count || 0)}×</b>`
+        : `<span class="pill red">Belum terpasang</span> — klik "Pasang / Update Script"`;
+    } catch (e) { box.textContent = e.message; }
   }
-  async function installAgent() {
-    try {
-      const r = await api("/api/agent/install", { method: "POST", body: {} });
-      toast(r.message || "Script dipasang.", "success");
-      loadAgent();
-    } catch (e) { toast(e.message, "error"); }
+  async function installAgent(kind) {
+    const p = kind === "ppoe" ? "/api/agent/install" : "/api/hotspot/agent/install";
+    try { const r = await api(p, { method: "POST", body: {} }); toast(r.message || "Terpasang.", "success"); loadAgent(kind); }
+    catch (e) { toast(e.message, "error"); }
   }
-  async function runAgent() {
-    try {
-      const r = await api("/api/agent/run", { method: "POST", body: {} });
-      toast(r.message || "Dijalankan.", "success");
-      load(); loadAgent();
-    } catch (e) { toast(e.message, "error"); }
+  async function runAgent(kind) {
+    const p = kind === "ppoe" ? "/api/agent/run" : "/api/hotspot/agent/run";
+    try { const r = await api(p, { method: "POST" }); toast(r.message || "Dijalankan.", "success"); loadAgent(kind); load(); }
+    catch (e) { toast(e.message, "error"); }
   }
 
   async function loadIsolir() {
     try {
-      const r = await api("/api/isolir/profile");
-      const d = r.data;
-      document.getElementById("isolir-name").textContent = d.name;
+      const d = (await api("/api/isolir/profile")).data;
+      document.getElementById("isolir-info").className = "";
       const info = document.getElementById("isolir-info");
-      info.className = "";
-      if (!d.exists) {
-        info.innerHTML = `<span class="pill red">Profil "${d.name}" tidak ditemukan</span>`;
-      } else if (d.rate_limit) {
+      if (!d.exists) info.innerHTML = `<span class="pill red">Profil "${esc(d.name)}" tidak ditemukan</span>`;
+      else if (d.rate_limit) {
         const addr = (d.remote_address && d.local_address)
-          ? ` &middot; IP: <b>${d.remote_address}</b> / gw <b>${d.local_address}</b>`
-          : ` &middot; <span class="pill red">pool/gateway belum diisi (user tak dapat IP)</span>`;
-        info.innerHTML = `<span class="pill green">Terbatas</span> &middot; batas <b>${d.rate_limit}</b>${addr}`;
+          ? ` · IP: <b>${esc(d.remote_address)}</b> / gw <b>${esc(d.local_address)}</b>` : "";
+        info.innerHTML = `<span class="pill green">Terbatas</span> · batas <b>${esc(d.rate_limit)}</b>${addr}`;
       } else {
-        info.innerHTML = `<span class="pill red">Belum dibatasi</span> &middot; isi mis. 64k/64k`;
+        info.innerHTML = `<span class="pill red">Belum dibatasi</span> · isi mis. 64k/64k`;
       }
-      const setIfIdle = (id, val) => {
-        const el = document.getElementById(id);
-        if (val && document.activeElement !== el) el.value = val;
-      };
-      setIfIdle("isolir-rate", d.rate_limit);
-      setIfIdle("isolir-pool", d.remote_address);
-      setIfIdle("isolir-local", d.local_address);
-    } catch (e) {
-      document.getElementById("isolir-info").textContent = e.message;
-    }
+      const fill = (id, v) => { const el = document.getElementById(id); if (v && document.activeElement !== el) el.value = v; };
+      fill("isolir-rate", d.rate_limit); fill("isolir-pool", d.remote_address); fill("isolir-local", d.local_address);
+    } catch (e) { document.getElementById("isolir-info").textContent = e.message; }
   }
-  function quickRate(v) {
-    document.getElementById("isolir-rate").value = v;
-    saveRate();
-  }
+  function quickRate(v) { document.getElementById("isolir-rate").value = v; saveRate(); }
   async function saveRate() {
-    const body = {
+    const r = await api("/api/isolir/profile", { method: "POST", body: {
       rate_limit: document.getElementById("isolir-rate").value.trim(),
       remote_address: document.getElementById("isolir-pool").value.trim(),
       local_address: document.getElementById("isolir-local").value.trim(),
-    };
+    }});
+    toast(r.message || "Disimpan.", "success"); loadIsolir(); load();
+  }
+
+  async function loadNetwork() {
     try {
-      const r = await api("/api/isolir/profile", { method: "POST", body });
-      toast(r.message || "Disimpan.", "success");
-      loadIsolir(); load();
-    } catch (e) { toast(e.message, "error"); }
+      const [inf, po, dh, sv] = await Promise.all([
+        api("/api/network/info"), api("/api/network/pools"),
+        api("/api/network/dhcp"), api("/api/network/services"),
+      ]);
+      const dhcpAktif = dh.data.filter(d => !d.disabled).length;
+      const svcAktif = sv.data.filter(s => !s.disabled).length;
+      const tb = document.getElementById("net-body");
+      tb.innerHTML = [
+        ["Router", `${esc(inf.data.identity || "-")} · RouterOS <b>${esc(inf.data.version || "?")}</b>`],
+        ["Uptime / Model", `${esc(inf.data.uptime || "-")} · ${esc(inf.data.model || "-")}`],
+        ["IP Pool", po.data.length + " pool"],
+        ["DHCP Server", dhcpAktif + " aktif / " + dh.data.length],
+        ["Layanan Aktif", svcAktif + " layanan"],
+      ].map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("");
+    } catch (e) {
+      document.getElementById("net-body").innerHTML = `<tr><td colspan="2" class="empty">${esc(e.message)}</td></tr>`;
+    }
   }
 
   load();
-  loadAgent();
+  loadAgent("ppoe"); loadAgent("hs");
   loadIsolir();
+  loadNetwork();
   setInterval(load, 15000);
-  setInterval(loadAgent, 30000);
+  setInterval(loadNetwork, 30000);
 </script>
 {% endblock %}

@@ -3,28 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}PPPoE Manager{% endblock %}</title>
+  <title>{% block title %}Mikro Manager{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
   <div class="layout">
     <aside class="sidebar">
-      <div class="logo">Mikro<span>PPPoE</span></div>
+      <div class="logo">Mikro<span>Manager</span>{% if demo_mode %} <span class="pill amber">DEMO</span>{% endif %}</div>
       <nav>
+        <div class="nav-group">Monitoring</div>
         <a href="/" class="{{ 'active' if request.path == '/' }}"><span>📊 Dashboard</span></a>
+
+        <div class="nav-group">Layanan User</div>
         <a href="/users" class="{{ 'active' if request.path.startswith('/users') }}"><span>👤 User PPPoE</span></a>
-        <a href="/hotspot" class="{{ 'active' if request.path.startswith('/hotspot') }}"><span>📶 Hotspot</span></a>
+        <a href="/hotspot" class="{{ 'active' if request.path.startswith('/hotspot') }}"><span>📶 User Hotspot</span></a>
+
+        <div class="nav-group">Sesi</div>
         <a href="/sessions" class="{{ 'active' if request.path.startswith('/sessions') }}"><span>📡 Sesi Aktif</span></a>
-        <a href="/profiles" class="{{ 'active' if request.path.startswith('/profiles') }}"><span>⚙️ Profile</span></a>
+
+        <div class="nav-group">Profil & Paket</div>
+        <a href="/profiles" class="{{ 'active' if request.path.startswith('/profiles') }}"><span>⚙️ Profile PPPoE</span></a>
+
+        <div class="nav-group">Jaringan</div>
+        <a href="/network" class="{{ 'active' if request.path.startswith('/network') }}"><span>🌐 Setup Jaringan</span></a>
+
+        <div class="nav-group">Pengaturan</div>
         <a href="/setup" class="{{ 'active' if request.path.startswith('/setup') }}"><span>🔧 Pengaturan Router</span></a>
       </nav>
-      <div class="footer">RouterOS API Manager</div>
+      <div class="footer">Hotspot · PPPoE · Jaringan</div>
     </aside>
 
     <main class="main">
       <div class="topbar">
         <button class="menu-toggle" id="menu-toggle" aria-label="Buka menu">☰</button>
-        <h1>{% block heading %}PPPoE Manager{% endblock %}</h1>
+        <h1>{% block heading %}Mikro Manager{% endblock %}</h1>
         <div class="status">
           <span class="dot" id="conn-dot" title="Status koneksi"></span>
           <span id="conn-text">menghubungkan…</span>
