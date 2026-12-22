@@ -1,0 +1,301 @@
+{% extends "base.html" %}
+{% block title %}User Hotspot — PPPoE Manager{% endblock %}
+{% block heading %}Manajemen User Hotspot{% endblock %}
+{% block content %}
+  <div class="toolbar">
+    <input type="text" id="search" placeholder="🔍 Cari user…" oninput="render()">
+    <button class="btn primary" onclick="openCreate()">+ Tambah User</button>
+    <button class="btn" onclick="load(true)">↻ Muat Ulang</button>
+  </div>
+
+  <div class="panel">
+    <table>
+      <thead>
+        <tr>
+          <th>User</th><th>Profile</th><th>Limit</th><th>Status</th><th>IP Saat Online</th>
+          <th>Masa Aktif</th><th>Keterangan</th><th style="text-align:right">Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="user-body"></tbody>
+    </table>
+  </div>
+
+  <div class="panel" id="agent-panel">
+    <h2>Agent Isolir Hotspot (otomatis)</h2>
+    <p class="setup-note">Script + scheduler di router. Saat masa aktif habis, user hotspot
+       <strong>dinonaktifkan</strong> + sesinya diputus; saat diperpanjang ke masa depan,
+       user otomatis diaktifkan kembali oleh router.</p>
+    <div id="agent-info">Memuat…</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <button class="btn primary" onclick="installAgent()">📜 Pasang / Perbarui Script</button>
+      <button class="btn" onclick="runAgent()">▶ Jalankan Sekarang</button>
+    </div>
+  </div>
+
+  <div class="panel" id="sessions-panel">
+    <h2>Sesi Aktif Hotspot
+      <button class="btn small" style="float:right" onclick="loadSessions()">↻</button>
+    </h2>
+    <table>
+      <thead><tr>
+        <th>User</th><th>Server</th><th>IP / MAC</th><th>Uptime</th><th style="text-align:right">Aksi</th>
+      </tr></thead>
+      <tbody id="session-body"><tr><td colspan="5" class="empty">Memuat…</td></tr></tbody>
+    </table>
+  </div>
+{% endblock %}
+{% block scripts %}
+<script>
+  let users = [];
+  let profiles = [];
+
+  function esc(s) { const d = document.createElement("div"); d.textContent = s ?? ""; return d.innerHTML; }
+
+  async function load(showMsg = false) {
+    try {
+      const [u, p] = await Promise.all([api("/api/hotspot/users"), api("/api/hotspot/profiles")]);
+      users = u.data; profiles = p.data;
+      render(); loadAgentStatus();
+      if (showMsg) toast("Data dimuat ulang.", "success");
+    } catch (e) { toast(e.message, "error"); }
+  }
+
+  async function loadAgentStatus() {
+    try {
+      const r = await api("/api/hotspot/agent/status");
+      const d = r.data;
+      const el = document.getElementById("agent-info");
+      el.innerHTML = d.installed
+        ? `<span class="pill green">Terpasang</span> interval <b>${esc(d.interval)}</b> · sudah dijalankan <b>${esc(d.run_count || 0)}x</b>`
+        : `<span class="pill red">Belum terpasang</span> — klik "Pasang / Perbarui Script" di bawah.`;
+    } catch (e) {
+      document.getElementById("agent-info").innerHTML = `<span class="pill gray">Status agent tidak tersedia.</span>`;
+    }
+  }
+
+  async function installAgent() {
+    try {
+      await api("/api/hotspot/agent/install", { method: "POST", body: {} });
+      toast("Script + scheduler isolir hotspot dipasang.", "success"); loadAgentStatus();
+    } catch (e) { toast(e.message, "error"); }
+  }
+
+  async function runAgent() {
+    try {
+      await api("/api/hotspot/agent/run", { method: "POST" });
+      toast("Script cek masa aktif dijalankan di router.", "success"); load();
+    } catch (e) { toast(e.message, "error"); }
+  }
+
+  function masaAktif(u) {
+    if (!u.expires_at) return '<span class="pill gray">belum diset</span>';
+    if (u.expired) return `<span class="pill red">HABIS</span><br><small>${u.expires_at}</small>`;
+    if (u.days_left <= 3) return `<span class="pill amber">${u.days_left} hari lagi</span><br><small>${u.expires_at}</small>`;
+    return `<span class="pill green">${u.days_left} hari</span><br><small>${u.expires_at}</small>`;
+  }
+
+  function render() {
+    const q = (document.getElementById("search").value || "").toLowerCase();
+    const rows = users.filter(u => u.name.toLowerCase().includes(q));
+    const tb = document.getElementById("user-body");
+    if (!rows.length) {
+      tb.innerHTML = `<tr><td colspan="8" class="empty">Tidak ada user hotspot.</td></tr>`;
+      return;
+    }
+    tb.innerHTML = rows.map(u => {
+      const online = u.online ? '<span class="pill green">Online</span>' : '<span class="pill gray">Offline</span>';
+      const enabled = u.disabled ? '<span class="pill red">Disabled</span>' : '<span class="pill blue">Enabled</span>';
+      const isolir = u.isolated ? ' <span class="pill amber">Isolir</span>' : '';
+      const limit = [u.limit_uptime, u.limit_bytes_total].filter(Boolean).join(" / ") || "–";
+      let acts = `
+        <button class="btn small" onclick="openExpiry('${u.id}')" title="Masa aktif">📅</button>
+        <button class="btn small" onclick="openEdit('${u.id}')">✏️</button>
+        <button class="btn small" onclick="openPassword('${u.id}','${u.name}')" title="Reset password">🔑</button>`;
+      if (u.disabled) acts += `<button class="btn small" onclick="toggleUser('${u.id}', true)">▶ Aktifkan</button>`;
+      else acts += `<button class="btn small" onclick="toggleUser('${u.id}', false)">⏸ Nonaktifkan</button>`;
+      acts += `<button class="btn small danger" onclick="removeUser('${u.id}','${u.name}')">🗑</button>`;
+      return `<tr>
+        <td><strong>${esc(u.name)}</strong></td>
+        <td>${esc(u.profile)}</td>
+        <td>${esc(limit)}</td>
+        <td>${online} ${enabled}${isolir}</td>
+        <td>${u.online_address || "–"}</td>
+        <td>${masaAktif(u)}</td>
+        <td>${esc(u.comment) || "–"}</td>
+        <td style="text-align:right;white-space:nowrap">${acts}</td>
+      </tr>`;
+    }).join("");
+  }
+
+  function profileOptions(sel) {
+    return profiles.map(p => `<option value="${esc(p.name)}" ${p.name === sel ? "selected" : ""}>${esc(p.name)}${p.shared_users ? " (" + esc(p.shared_users) + " share)" : ""}</option>`).join("");
+  }
+
+  function openCreate() {
+    openModal("Tambah User Hotspot", `
+      <div class="field"><label>Username *</label><input id="f-name" placeholder="mis. tamu01"></div>
+      <div class="field"><label>Password *</label><input id="f-pass" placeholder="password hotspot"></div>
+      <div class="field"><label>Profile</label><select id="f-profile">${profileOptions("default")}</select></div>
+      <div class="field"><label>Batas Waktu (limit-uptime)</label><input id="f-lupt" placeholder="mis. 1d (kosongkan = tidak dibatasi)"></div>
+      <div class="field"><label>Batas Kuota (limit-bytes-total)</label><input id="f-lbyt" placeholder="mis. 5G (kosongkan = tidak dibatasi)"></div>
+      <div class="field"><label>Keterangan</label><input id="f-comment" placeholder="opsional"></div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal()">Batal</button>
+        <button class="btn primary" id="f-save">Simpan</button>
+      </div>`);
+    document.getElementById("f-save").onclick = async () => {
+      const payload = {
+        name: document.getElementById("f-name").value.trim(),
+        password: document.getElementById("f-pass").value,
+        profile: document.getElementById("f-profile").value,
+        limit_uptime: document.getElementById("f-lupt").value.trim(),
+        limit_bytes_total: document.getElementById("f-lbyt").value.trim(),
+        comment: document.getElementById("f-comment").value.trim(),
+      };
+      if (!payload.name || !payload.password) { toast("Username & password wajib diisi.", "error"); return; }
+      try {
+        await api("/api/hotspot/users", { method: "POST", body: payload });
+        closeModal(); toast("User hotspot berhasil ditambahkan.", "success"); load();
+      } catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  function openEdit(id) {
+    const u = users.find(x => x.id === id);
+    if (!u) return;
+    openModal(`Edit User: ${esc(u.name)}`, `
+      <div class="field"><label>Username</label><input id="e-name" value="${esc(u.name)}"></div>
+      <div class="field"><label>Profile</label><select id="e-profile">${profileOptions(u.profile)}</select></div>
+      <div class="field"><label>Batas Waktu (limit-uptime)</label><input id="e-lupt" value="${esc(u.limit_uptime)}"></div>
+      <div class="field"><label>Batas Kuota (limit-bytes-total)</label><input id="e-lbyt" value="${esc(u.limit_bytes_total)}"></div>
+      <div class="field"><label>Keterangan</label><input id="e-comment" value="${esc(u.comment)}"></div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal()">Batal</button>
+        <button class="btn primary" id="e-save">Simpan</button>
+      </div>`);
+    document.getElementById("e-save").onclick = async () => {
+      try {
+        await api("/api/hotspot/users/" + id, { method: "PUT", body: {
+          name: document.getElementById("e-name").value.trim(),
+          profile: document.getElementById("e-profile").value,
+          limit_uptime: document.getElementById("e-lupt").value.trim(),
+          limit_bytes_total: document.getElementById("e-lbyt").value.trim(),
+          comment: document.getElementById("e-comment").value.trim(),
+        }});
+        closeModal(); toast("Perubahan tersimpan.", "success"); load();
+      } catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  function openExpiry(id) {
+    const u = users.find(x => x.id === id);
+    if (!u) return;
+    let info = '<span class="pill gray">belum diset</span>';
+    if (u.expires_at) {
+      info = (u.expired ? '<span class="pill red">HABIS</span>' : `<span class="pill green">${u.days_left} hari lagi</span>`) + ` &middot; s/d <b>${u.expires_at}</b>`;
+    }
+    openModal(`Masa Aktif: ${esc(u.name)}`, `
+      <div class="field"><label>Status saat ini</label><div style="padding:4px 0">${info}</div></div>
+      <div class="field"><label>Perpanjang cepat</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn" onclick="extend('${u.name}',7)">+7 hari</button>
+          <button class="btn" onclick="extend('${u.name}',30)">+30 hari</button>
+          <button class="btn" onclick="extend('${u.name}',90)">+90 hari</button>
+        </div>
+      </div>
+      <div class="field"><label>Atau set tanggal berakhir</label>
+        <input type="date" id="x-date" value="${u.expires_at || ''}">
+      </div>
+      <div class="actions">
+        <button class="btn danger" onclick="delExpiry('${u.name}')">Hapus masa aktif</button>
+        <button class="btn" onclick="closeModal()">Tutup</button>
+        <button class="btn primary" id="x-save">Simpan tanggal</button>
+      </div>`);
+    document.getElementById("x-save").onclick = async () => {
+      const d = document.getElementById("x-date").value;
+      if (!d) { toast("Pilih tanggal dulu.", "error"); return; }
+      try {
+        await api(`/api/hotspot/subscriptions/${encodeURIComponent(u.name)}`, { method: "POST", body: { expires_at: d } });
+        closeModal(); toast("Masa aktif hotspot disimpan.", "success"); load();
+      } catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  async function extend(name, days) {
+    try {
+      const r = await api(`/api/hotspot/subscriptions/${encodeURIComponent(name)}/extend`, { method: "POST", body: { days } });
+      closeModal(); toast(`Diperpanjang s/d ${r.data.expires_at}.`, "success"); load();
+    } catch (e) { toast(e.message, "error"); }
+  }
+
+  async function delExpiry(name) {
+    if (!confirm(`Hapus data masa aktif "${name}"?`)) return;
+    try {
+      await api(`/api/hotspot/subscriptions/${encodeURIComponent(name)}`, { method: "DELETE" });
+      closeModal(); toast("Masa aktif hotspot dihapus.", "success"); load();
+    } catch (e) { toast(e.message, "error"); }
+  }
+
+  function openPassword(id, name) {
+    openModal(`Reset Password: ${esc(name)}`, `
+      <div class="field"><label>Password Baru *</label><input id="p-pass" placeholder="password baru"></div>
+      <div class="actions">
+        <button class="btn" onclick="closeModal()">Batal</button>
+        <button class="btn primary" id="p-save">Simpan</button>
+      </div>`);
+    document.getElementById("p-save").onclick = async () => {
+      const password = document.getElementById("p-pass").value;
+      if (!password) { toast("Password wajib diisi.", "error"); return; }
+      try {
+        await api(`/api/hotspot/users/${id}/reset-password`, { method: "POST", body: { password } });
+        closeModal(); toast("Password berhasil direset.", "success");
+      } catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  async function toggleUser(id, enable) {
+    try {
+      await api(`/api/hotspot/users/${id}/${enable ? "enable" : "disable"}`, { method: "POST" });
+      toast(enable ? "User diaktifkan." : "User dinonaktifkan.", "success"); load();
+    } catch (e) { toast(e.message, "error"); }
+  }
+
+  async function removeUser(id, name) {
+    if (!confirm(`Hapus user hotspot "${name}"? Tindakan ini tidak bisa dibatalkan.`)) return;
+    try {
+      await api("/api/hotspot/users/" + id, { method: "DELETE" });
+      toast("User hotspot dihapus.", "success"); load();
+    } catch (e) { toast(e.message, "error"); }
+  }
+
+  // ---- Sesi aktif hotspot ----
+  async function loadSessions() {
+    try {
+      const r = await api("/api/hotspot/sessions");
+      const rows = r.data;
+      const tb = document.getElementById("session-body");
+      if (!rows.length) { tb.innerHTML = `<tr><td colspan="5" class="empty">Tidak ada sesi aktif.</td></tr>`; return; }
+      tb.innerHTML = rows.map(s => `
+        <tr>
+          <td><strong>${esc(s.user)}</strong></td>
+          <td>${esc(s.server)}</td>
+          <td>${esc(s.address)}<br><small>${esc(s.mac_address)}</small></td>
+          <td>${esc(s.uptime)}</td>
+          <td style="text-align:right"><button class="btn small danger" onclick="kickSession('${s.id}')">Putus</button></td>
+        </tr>`).join("");
+    } catch (e) { toast(e.message, "error"); }
+  }
+
+  async function kickSession(id) {
+    if (!confirm("Putuskan sesi hotspot ini?")) return;
+    try {
+      await api(`/api/hotspot/sessions/${id}/kick`, { method: "POST" });
+      toast("Sesi hotspot diputuskan.", "success"); loadSessions();
+    } catch (e) { toast(e.message, "error"); }
+  }
+
+  load();
+  loadSessions();
+  setInterval(() => { load(); loadSessions(); }, 20000);
+</script>
+{% endblock %}

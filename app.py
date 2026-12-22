@@ -8,6 +8,7 @@ from datetime import datetime
 from flask import Flask, jsonify, redirect, render_template, request, url_for
 
 import config
+import hotspot
 import masa_aktif
 import mikrotik
 from mikrotik import MikroTikError
@@ -115,6 +116,11 @@ def profiles_page():
     return render_template("profiles.html")
 
 
+@app.get("/hotspot")
+def hotspot_page():
+    return render_template("hotspot.html")
+
+
 # ---------- API: dashboard ----------
 @app.get("/api/dashboard")
 def api_dashboard():
@@ -128,6 +134,25 @@ def api_dashboard():
         1 for s in tracked if s["days_left"] is not None and 0 <= s["days_left"] <= 3
     )
     data["isolated_users"] = sum(1 for s in stats if s["isolated"])
+
+    # Ringkasan Hotspot (aman bila router tidak punya hotspot -> data kosong).
+    try:
+        data["hotspot"] = hotspot.get_dashboard()
+        h_stats = [hotspot.status(u) for u in hotspot.list_users()]
+        h_tracked = [s for s in h_stats if s["expires_at"]]
+        data["hotspot"]["tracked_subscriptions"] = len(h_tracked)
+        data["hotspot"]["expired_subscriptions"] = sum(1 for s in h_tracked if s["expired"])
+        data["hotspot"]["isolated_users"] = sum(1 for s in h_stats if s["isolated"])
+    except Exception:  # noqa: BLE001
+        data["hotspot"] = {
+            "total_users": 0,
+            "enabled_users": 0,
+            "disabled_users": 0,
+            "active_sessions": 0,
+            "tracked_subscriptions": 0,
+            "expired_subscriptions": 0,
+            "isolated_users": 0,
+        }
     return ok(data)
 
 
@@ -408,6 +433,167 @@ def api_set_isolir_profile():
         fields["local-address"] = (data.get("local_address") or "").strip()
     mikrotik.update_profile(name, fields)
     return ok(message=f"Pengaturan profil {name} disimpan.")
+
+
+# ---------- API: Hotspot ----------
+@app.get("/api/hotspot/users")
+def api_hotspot_list_users():
+    users = hotspot.list_users()
+    for u in users:
+        info = hotspot.status(u)
+        u["expires_at"] = info["expires_at"]
+        u["days_left"] = info["days_left"]
+        u["expired"] = info["expired"]
+        u["isolated"] = info["isolated"]
+        u["comment"] = info["note"]
+    return ok(users)
+
+
+@app.post("/api/hotspot/users")
+def api_hotspot_create_user():
+    data = request.get_json(force=True, silent=True) or {}
+    name = (data.get("name") or "").strip()
+    password = (data.get("password") or "").strip()
+    if not name:
+        return fail("Nama user hotspot wajib diisi.")
+    if not password:
+        return fail("Password wajib diisi.")
+    new_id = hotspot.create_user(
+        name,
+        password,
+        profile=data.get("profile") or "default",
+        comment=data.get("comment") or "",
+        limit_uptime=(data.get("limit_uptime") or "").strip(),
+        limit_bytes_total=(data.get("limit_bytes_total") or "").strip(),
+    )
+    return ok({"id": new_id}, "User hotspot berhasil dibuat.")
+
+
+@app.put("/api/hotspot/users/<user_id>")
+def api_hotspot_update_user(user_id):
+    data = request.get_json(force=True, silent=True) or {}
+    fields = {
+        "name": data.get("name"),
+        "profile": data.get("profile"),
+        "comment": data.get("comment"),
+        "limit-uptime": data.get("limit_uptime"),
+        "limit-bytes-total": data.get("limit_bytes_total"),
+    }
+    # Jangan menghapus tag expire= saat admin mengedit "Keterangan".
+    if fields.get("comment") is not None:
+        try:
+            existing = hotspot.get_user(user_id)
+            exp = masa_aktif.parse_expires(existing["comment"])
+            if exp:
+                fields["comment"] = masa_aktif.build_comment(fields["comment"], exp)
+        except Exception:  # noqa: BLE001
+            pass
+    hotspot.update_user(user_id, **fields)
+    return ok(message="Perubahan tersimpan.")
+
+
+@app.delete("/api/hotspot/users/<user_id>")
+def api_hotspot_delete_user(user_id):
+    hotspot.delete_user(user_id)
+    return ok(message="User hotspot dihapus.")
+
+
+@app.post("/api/hotspot/users/<user_id>/enable")
+def api_hotspot_enable_user(user_id):
+    hotspot.set_user_enabled(user_id, True)
+    return ok(message="User hotspot diaktifkan.")
+
+
+@app.post("/api/hotspot/users/<user_id>/disable")
+def api_hotspot_disable_user(user_id):
+    hotspot.set_user_enabled(user_id, False)
+    return ok(message="User hotspot dinonaktifkan.")
+
+
+@app.post("/api/hotspot/users/<user_id>/reset-password")
+def api_hotspot_reset_password(user_id):
+    data = request.get_json(force=True, silent=True) or {}
+    password = (data.get("password") or "").strip()
+    if not password:
+        return fail("Password baru wajib diisi.")
+    hotspot.reset_password(user_id, password)
+    return ok(message="Password berhasil direset.")
+
+
+@app.get("/api/hotspot/profiles")
+def api_hotspot_profiles():
+    return ok(hotspot.list_profiles())
+
+
+@app.get("/api/hotspot/sessions")
+def api_hotspot_sessions():
+    return ok(hotspot.list_sessions())
+
+
+@app.post("/api/hotspot/sessions/<session_id>/kick")
+def api_hotspot_kick_session(session_id):
+    hotspot.kick_session(session_id)
+    return ok(message="Sesi hotspot diputuskan.")
+
+
+@app.get("/api/hotspot/subscriptions")
+def api_hotspot_subscriptions():
+    out = []
+    for u in hotspot.list_users():
+        info = hotspot.status(u)
+        if info["expires_at"]:
+            info["user_name"] = u["name"]
+            out.append(info)
+    return ok(out)
+
+
+@app.post("/api/hotspot/subscriptions/<name>")
+def api_hotspot_set_subscription(name):
+    data = request.get_json(force=True, silent=True) or {}
+    expires_at = (data.get("expires_at") or "").strip()
+    try:
+        exp = datetime.strptime(expires_at[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return fail("Tanggal tidak valid (format YYYY-MM-DD).")
+    note = data.get("note") if "note" in data else None
+    return ok(hotspot.set_expiry(name, exp, note=note), "Masa aktif hotspot disimpan.")
+
+
+@app.post("/api/hotspot/subscriptions/<name>/extend")
+def api_hotspot_extend_subscription(name):
+    data = request.get_json(force=True, silent=True) or {}
+    try:
+        days = int(data.get("days", 30))
+    except (TypeError, ValueError):
+        return fail("Jumlah hari tidak valid.")
+    if days <= 0:
+        return fail("Jumlah hari harus lebih dari 0.")
+    return ok(hotspot.extend(name, days), f"Masa aktif hotspot diperpanjang {days} hari.")
+
+
+@app.delete("/api/hotspot/subscriptions/<name>")
+def api_hotspot_delete_subscription(name):
+    hotspot.remove_expiry(name)
+    return ok(message="Masa aktif hotspot dihapus.")
+
+
+@app.get("/api/hotspot/agent/status")
+def api_hotspot_agent_status():
+    return ok(hotspot.get_expiry_agent())
+
+
+@app.post("/api/hotspot/agent/install")
+def api_hotspot_agent_install():
+    data = request.get_json(force=True, silent=True) or {}
+    interval = (data.get("interval") or os.environ.get("EXPIRY_INTERVAL", "10m")).strip()
+    res = hotspot.install_expiry_agent(interval=interval)
+    return ok(res, "Script + scheduler isolir hotspot dipasang/diperbarui di router.")
+
+
+@app.post("/api/hotspot/agent/run")
+def api_hotspot_agent_run():
+    hotspot.run_expiry_agent()
+    return ok(message="Script cek masa aktif hotspot dijalankan di router.")
 
 
 def run_server():

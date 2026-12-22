@@ -9,6 +9,7 @@ dari dashboard web — tanpa harus buka Winbox.
 - 🚀 **Wizard setup pertama kali** — isi alamat, port API, username & password router langsung dari halaman web; tidak perlu mengedit file konfigurasi apa pun.
 - 📊 **Dashboard** — ringkasan total user, user online/offline, sesi aktif, statistik per service, user yang segera habis / sudah habis masa aktif.
 - 👤 **Manajemen User PPPoE** — tambah, edit, aktifkan/nonaktifkan, reset password, hapus.
+- 📶 **Manajemen Hotspot** — satu aplikasi untuk Hotspot & PPPoE: user hotspot (CRUD), profile, batas waktu/kuota, sesi aktif + putus, masa aktif & isolir otomatis.
 - 📡 **Sesi Aktif** — lihat user yang sedang online (IP, uptime, traffic) dan putuskan sesi.
 - ⚙️ **Profile** — daftar profile/paket bandwidth yang tersedia.
 - 📅 **Masa aktif otomatis** — set/perpanjang masa aktif per user; saat habis otomatis diisolir (ganti profile ke `ISOLIR`), dan otomatis pulih ketika diperpanjang.
