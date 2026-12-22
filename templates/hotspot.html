@@ -74,17 +74,19 @@
   }
 
   async function installAgent() {
-    try {
-      await api("/api/hotspot/agent/install", { method: "POST", body: {} });
-      toast("Script + scheduler isolir hotspot dipasang.", "success"); loadAgentStatus();
-    } catch (e) { toast(e.message, "error"); }
+    await act("Pasang/perbarui script + scheduler isolir hotspot di router?", "Ya, Pasang", async () => {
+      const r = await api("/api/hotspot/agent/install", { method: "POST", body: {} });
+      loadAgentStatus();
+      return r;
+    });
   }
 
   async function runAgent() {
-    try {
-      await api("/api/hotspot/agent/run", { method: "POST" });
-      toast("Script cek masa aktif dijalankan di router.", "success"); load();
-    } catch (e) { toast(e.message, "error"); }
+    await act("Jalankan script cek masa aktif hotspot di router sekarang?", "Ya, Jalankan", async () => {
+      const r = await api("/api/hotspot/agent/run", { method: "POST" });
+      load();
+      return r;
+    });
   }
 
   function masaAktif(u) {
@@ -111,8 +113,8 @@
         <button class="btn small" onclick="openExpiry('${u.id}')" title="Masa aktif">📅</button>
         <button class="btn small" onclick="openEdit('${u.id}')">✏️</button>
         <button class="btn small" onclick="openPassword('${u.id}','${u.name}')" title="Reset password">🔑</button>`;
-      if (u.disabled) acts += `<button class="btn small" onclick="toggleUser('${u.id}', true)">▶ Aktifkan</button>`;
-      else acts += `<button class="btn small" onclick="toggleUser('${u.id}', false)">⏸ Nonaktifkan</button>`;
+      if (u.disabled) acts += `<button class="btn small" onclick="toggleUser('${u.id}', true, '${esc(u.name)}')">▶ Aktifkan</button>`;
+      else acts += `<button class="btn small" onclick="toggleUser('${u.id}', false, '${esc(u.name)}')">⏸ Nonaktifkan</button>`;
       acts += `<button class="btn small danger" onclick="removeUser('${u.id}','${u.name}')">🗑</button>`;
       return `<tr>
         <td><strong>${esc(u.name)}</strong></td>
@@ -222,18 +224,19 @@
   }
 
   async function extend(name, days) {
-    try {
+    await act(`Perpanjang masa aktif user "${name}" +${days} hari?`, "Ya, Perpanjang", async () => {
       const r = await api(`/api/hotspot/subscriptions/${encodeURIComponent(name)}/extend`, { method: "POST", body: { days } });
-      closeModal(); toast(`Diperpanjang s/d ${r.data.expires_at}.`, "success"); load();
-    } catch (e) { toast(e.message, "error"); }
+      closeModal(); load();
+      return r;
+    });
   }
 
   async function delExpiry(name) {
-    if (!confirm(`Hapus data masa aktif "${name}"?`)) return;
-    try {
-      await api(`/api/hotspot/subscriptions/${encodeURIComponent(name)}`, { method: "DELETE" });
-      closeModal(); toast("Masa aktif hotspot dihapus.", "success"); load();
-    } catch (e) { toast(e.message, "error"); }
+    await act(`Hapus data masa aktif hotspot "${name}"?`, "Ya, Hapus", async () => {
+      const r = await api(`/api/hotspot/subscriptions/${encodeURIComponent(name)}`, { method: "DELETE" });
+      closeModal(); load();
+      return r;
+    });
   }
 
   function openPassword(id, name) {
@@ -247,25 +250,28 @@
       const password = document.getElementById("p-pass").value;
       if (!password) { toast("Password wajib diisi.", "error"); return; }
       try {
+        if (!(await confirmDialog(`Reset password user hotspot "${name}"?`, "Ya, Reset"))) return;
         await api(`/api/hotspot/users/${id}/reset-password`, { method: "POST", body: { password } });
         closeModal(); toast("Password berhasil direset.", "success");
       } catch (e) { toast(e.message, "error"); }
     };
   }
 
-  async function toggleUser(id, enable) {
-    try {
-      await api(`/api/hotspot/users/${id}/${enable ? "enable" : "disable"}`, { method: "POST" });
-      toast(enable ? "User diaktifkan." : "User dinonaktifkan.", "success"); load();
-    } catch (e) { toast(e.message, "error"); }
+  async function toggleUser(id, enable, name) {
+    const label = enable ? "Aktifkan" : "Nonaktifkan";
+    await act(`${label} user "${name}"?`, `Ya, ${label}`, async () => {
+      const r = await api(`/api/hotspot/users/${id}/${enable ? "enable" : "disable"}`, { method: "POST" });
+      load();
+      return r;
+    });
   }
 
   async function removeUser(id, name) {
-    if (!confirm(`Hapus user hotspot "${name}"? Tindakan ini tidak bisa dibatalkan.`)) return;
-    try {
-      await api("/api/hotspot/users/" + id, { method: "DELETE" });
-      toast("User hotspot dihapus.", "success"); load();
-    } catch (e) { toast(e.message, "error"); }
+    await act(`Hapus user hotspot "${name}"? Tindakan ini <b>tidak bisa dibatalkan</b>.`, "Ya, Hapus", async () => {
+      const r = await api("/api/hotspot/users/" + id, { method: "DELETE" });
+      load();
+      return r;
+    });
   }
 
   // ---- Sesi aktif hotspot ----
@@ -287,11 +293,11 @@
   }
 
   async function kickSession(id) {
-    if (!confirm("Putuskan sesi hotspot ini?")) return;
-    try {
-      await api(`/api/hotspot/sessions/${id}/kick`, { method: "POST" });
-      toast("Sesi hotspot diputuskan.", "success"); loadSessions();
-    } catch (e) { toast(e.message, "error"); }
+    await act("Putuskan sesi hotspot ini?", "Ya, Putuskan", async () => {
+      const r = await api(`/api/hotspot/sessions/${id}/kick`, { method: "POST" });
+      loadSessions();
+      return r;
+    });
   }
 
   load();

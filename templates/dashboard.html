@@ -133,14 +133,22 @@
     } catch (e) { box.textContent = e.message; }
   }
   async function installAgent(kind) {
+    const label = kind === "ppoe" ? "isolir PPPoE" : "isolir Hotspot";
     const p = kind === "ppoe" ? "/api/agent/install" : "/api/hotspot/agent/install";
-    try { const r = await api(p, { method: "POST", body: {} }); toast(r.message || "Terpasang.", "success"); loadAgent(kind); }
-    catch (e) { toast(e.message, "error"); }
+    await act(`Pasang/perbarui script otomatis ${label} di router? Tidak mengubah user yang ada.`, "Ya, Pasang", async () => {
+      const r = await api(p, { method: "POST", body: {} });
+      loadAgent(kind);
+      return r;
+    });
   }
   async function runAgent(kind) {
+    const label = kind === "ppoe" ? "isolir PPPoE" : "isolir Hotspot";
     const p = kind === "ppoe" ? "/api/agent/run" : "/api/hotspot/agent/run";
-    try { const r = await api(p, { method: "POST" }); toast(r.message || "Dijalankan.", "success"); loadAgent(kind); load(); }
-    catch (e) { toast(e.message, "error"); }
+    await act(`Jalankan script cek masa aktif ${label} di router sekarang?`, "Ya, Jalankan", async () => {
+      const r = await api(p, { method: "POST" });
+      loadAgent(kind); load();
+      return r;
+    });
   }
 
   async function loadIsolir() {
@@ -162,12 +170,16 @@
   }
   function quickRate(v) { document.getElementById("isolir-rate").value = v; saveRate(); }
   async function saveRate() {
-    const r = await api("/api/isolir/profile", { method: "POST", body: {
-      rate_limit: document.getElementById("isolir-rate").value.trim(),
-      remote_address: document.getElementById("isolir-pool").value.trim(),
-      local_address: document.getElementById("isolir-local").value.trim(),
-    }});
-    toast(r.message || "Disimpan.", "success"); loadIsolir(); load();
+    const rate = document.getElementById("isolir-rate").value.trim();
+    await act(`Simpan pengaturan profil ISOLIR (rate <b>${esc(rate)}</b>)?`, "Ya, Simpan", async () => {
+      const r = await api("/api/isolir/profile", { method: "POST", body: {
+        rate_limit: rate,
+        remote_address: document.getElementById("isolir-pool").value.trim(),
+        local_address: document.getElementById("isolir-local").value.trim(),
+      }});
+      loadIsolir(); load();
+      return r;
+    });
   }
 
   async function loadNetwork() {

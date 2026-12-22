@@ -56,8 +56,8 @@
         <button class="btn small" onclick="openExpiry('${u.id}')" title="Masa aktif">📅</button>
         <button class="btn small" onclick="openEdit('${u.id}')">✏️</button>
         <button class="btn small" onclick="openPassword('${u.id}','${u.name}')" title="Reset password">🔑</button>`;
-      if (u.disabled) acts += `<button class="btn small" onclick="toggleUser('${u.id}', true)">▶ Aktifkan</button>`;
-      else acts += `<button class="btn small" onclick="toggleUser('${u.id}', false)">⏸ Nonaktifkan</button>`;
+      if (u.disabled) acts += `<button class="btn small" onclick="toggleUser('${u.id}', true, '${esc(u.name)}')">▶ Aktifkan</button>`;
+      else acts += `<button class="btn small" onclick="toggleUser('${u.id}', false, '${esc(u.name)}')">⏸ Nonaktifkan</button>`;
       acts += `<button class="btn small danger" onclick="removeUser('${u.id}','${u.name}')">🗑</button>`;
       return `<tr>
         <td><strong>${esc(u.name)}</strong></td>
@@ -162,18 +162,19 @@
   }
 
   async function extend(name, days) {
-    try {
+    await act(`Perpanjang masa aktif user "${name}" +${days} hari?`, "Ya, Perpanjang", async () => {
       const r = await api(`/api/subscriptions/${encodeURIComponent(name)}/extend`, { method: "POST", body: { days } });
-      closeModal(); toast(`Diperpanjang s/d ${r.data.expires_at}.`, "success"); load();
-    } catch (e) { toast(e.message, "error"); }
+      closeModal(); load();
+      return r;
+    });
   }
 
   async function delExpiry(name) {
-    if (!confirm(`Hapus data masa aktif "${name}"?`)) return;
-    try {
-      await api(`/api/subscriptions/${encodeURIComponent(name)}`, { method: "DELETE" });
-      closeModal(); toast("Masa aktif dihapus.", "success"); load();
-    } catch (e) { toast(e.message, "error"); }
+    await act(`Hapus data masa aktif "${name}"?`, "Ya, Hapus", async () => {
+      const r = await api(`/api/subscriptions/${encodeURIComponent(name)}`, { method: "DELETE" });
+      closeModal(); load();
+      return r;
+    });
   }
 
   function openPassword(id, name) {
@@ -187,25 +188,28 @@
       const password = document.getElementById("p-pass").value;
       if (!password) { toast("Password wajib diisi.", "error"); return; }
       try {
+        if (!(await confirmDialog(`Reset password user "${name}"?`, "Ya, Reset"))) return;
         await api(`/api/users/${id}/reset-password`, { method: "POST", body: { password } });
         closeModal(); toast("Password berhasil direset.", "success");
       } catch (e) { toast(e.message, "error"); }
     };
   }
 
-  async function toggleUser(id, enable) {
-    try {
-      await api(`/api/users/${id}/${enable ? "enable" : "disable"}`, { method: "POST" });
-      toast(enable ? "User diaktifkan." : "User dinonaktifkan.", "success"); load();
-    } catch (e) { toast(e.message, "error"); }
+  async function toggleUser(id, enable, name) {
+    const label = enable ? "Aktifkan" : "Nonaktifkan";
+    await act(`${label} user "${name}"?`, `Ya, ${label}`, async () => {
+      const r = await api(`/api/users/${id}/${enable ? "enable" : "disable"}`, { method: "POST" });
+      load();
+      return r;
+    });
   }
 
   async function removeUser(id, name) {
-    if (!confirm(`Hapus user "${name}"? Tindakan ini tidak bisa dibatalkan.`)) return;
-    try {
-      await api("/api/users/" + id, { method: "DELETE" });
-      toast("User dihapus.", "success"); load();
-    } catch (e) { toast(e.message, "error"); }
+    await act(`Hapus user "${name}"? Tindakan ini <b>tidak bisa dibatalkan</b>.`, "Ya, Hapus", async () => {
+      const r = await api("/api/users/" + id, { method: "DELETE" });
+      load();
+      return r;
+    });
   }
 
   load();
