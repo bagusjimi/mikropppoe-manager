@@ -193,6 +193,9 @@ button.btn:disabled { opacity: .5; cursor: not-allowed; }
 .modal {
   background: #fff; border-radius: 14px; width: 100%; max-width: 460px;
   padding: 22px; box-shadow: 0 20px 40px rgba(0,0,0,.2);
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .modal h3 { margin: 0 0 18px; font-size: 18px; }
 .modal .field { margin-bottom: 14px; }
@@ -266,7 +269,7 @@ button.btn:disabled { opacity: .5; cursor: not-allowed; }
   .toolbar input, .toolbar select { flex: 1 1 140px; min-width: 0; }
 
   .modal-overlay { padding: 16px; align-items: flex-start; }
-  .modal { padding: 18px; }
+  .modal { padding: 18px; max-height: calc(100vh - 32px); }
 
   #toast { left: 16px; right: 16px; bottom: 16px; max-width: none; }
 }
