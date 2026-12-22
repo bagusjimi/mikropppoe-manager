@@ -81,10 +81,12 @@
   }
 
   async function kick(id, name) {
-    if (!confirm(`Putuskan sesi ${name}?`)) return;
-    const p = mode === "ppoe" ? `/api/sessions/${id}/kick` : `/api/hotspot/sessions/${id}/kick`;
-    try { await api(p, { method: "POST" }); toast("Sesi diputuskan.", "success"); load(); }
-    catch (e) { toast(e.message, "error"); }
+    await act(`Putuskan sesi "${name}"?`, "Ya, Putuskan", async () => {
+      const p = mode === "ppoe" ? `/api/sessions/${id}/kick` : `/api/hotspot/sessions/${id}/kick`;
+      const r = await api(p, { method: "POST" });
+      load();
+      return r;
+    });
   }
 
   load();

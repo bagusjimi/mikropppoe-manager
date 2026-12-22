@@ -55,6 +55,17 @@
     </div>
   </div>
 
+  <div class="modal-overlay" id="confirm-overlay">
+    <div class="modal" id="confirm-box">
+      <h3 id="confirm-title">Konfirmasi Aksi</h3>
+      <div id="confirm-msg" style="font-size:14px;color:#374151;margin-bottom:6px"></div>
+      <div class="actions">
+        <button class="btn" id="confirm-no">Batal</button>
+        <button class="btn danger" id="confirm-yes">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast"></div>
 
   <script>
@@ -94,6 +105,37 @@
     document.getElementById("modal-overlay").addEventListener("click", (e) => {
       if (e.target.id === "modal-overlay") closeModal();
     });
+
+    // ---- dialog konfirmasi untuk SEMUA aksi mutasi ----
+    let _confirmResolve = null;
+    function confirmDialog(msg, okText = "Ya, Lanjutkan", title = "Konfirmasi Aksi") {
+      return new Promise((resolve) => {
+        _confirmResolve = resolve;
+        document.getElementById("confirm-title").textContent = title;
+        document.getElementById("confirm-msg").innerHTML = msg;
+        document.getElementById("confirm-yes").textContent = okText;
+        document.getElementById("confirm-overlay").classList.add("show");
+      });
+    }
+    function _closeConfirm(result) {
+      document.getElementById("confirm-overlay").classList.remove("show");
+      if (_confirmResolve) { _confirmResolve(result); _confirmResolve = null; }
+    }
+    document.getElementById("confirm-yes").onclick = () => _closeConfirm(true);
+    document.getElementById("confirm-no").onclick = () => _closeConfirm(false);
+    document.getElementById("confirm-overlay").addEventListener("click", (e) => {
+      if (e.target.id === "confirm-overlay") _closeConfirm(false);
+    });
+
+    // Jalankan aksi setelah dikonfirmasi; tampilkan toast error/sukses.
+    async function act(message, okText, fn) {
+      if (!(await confirmDialog(message, okText))) return null;
+      try {
+        const r = await fn();
+        if (r && r.message) toast(r.message, "success");
+        return r;
+      } catch (e) { toast(e.message, "error"); return null; }
+    }
 
     // ---- mobile sidebar (drawer) ----
     (function () {

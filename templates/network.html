@@ -188,9 +188,11 @@
   }
 
   async function delAddress(id) {
-    if (!confirm("Hapus alamat IP ini?")) return;
-    try { await api("/api/network/addresses/" + id, { method: "DELETE" }); toast("Alamat IP dihapus.", "success"); load(); }
-    catch (e) { toast(e.message, "error"); }
+    await act("Hapus alamat IP ini?", "Ya, Hapus", async () => {
+      const r = await api("/api/network/addresses/" + id, { method: "DELETE" });
+      load();
+      return r;
+    });
   }
 
   function renderBridges() {
@@ -243,15 +245,19 @@
   }
 
   async function delPort(portId) {
-    if (!confirm("Keluarkan port ini dari bridge?")) return;
-    try { await api("/api/network/bridges/ports/" + portId, { method: "DELETE" }); toast("Port dikeluarkan.", "success"); load(); }
-    catch (e) { toast(e.message, "error"); }
+    await act("Keluarkan port ini dari bridge?", "Ya, Keluarkan", async () => {
+      const r = await api("/api/network/bridges/ports/" + portId, { method: "DELETE" });
+      load();
+      return r;
+    });
   }
 
   async function delBridge(name) {
-    if (!confirm(`Hapus bridge "${name}"? (kosongkan port dahulu bila ada)`, )) return;
-    try { await api("/api/network/bridges/" + encodeURIComponent(name), { method: "DELETE" }); toast(`Bridge '${name}' dihapus.`, "success"); load(); }
-    catch (e) { toast(e.message, "error"); }
+    await act(`Hapus bridge "${name}"? (kosongkan port dahulu bila ada)`, "Ya, Hapus", async () => {
+      const r = await api("/api/network/bridges/" + encodeURIComponent(name), { method: "DELETE" });
+      load();
+      return r;
+    });
   }
 
   function renderPools() {
@@ -283,9 +289,11 @@
   }
 
   async function delPool(name) {
-    if (!confirm(`Hapus pool "${name}"? (Tidak bisa bila masih dipakai server/DHCP)`)) return;
-    try { await api("/api/network/pools/" + encodeURIComponent(name), { method: "DELETE" }); toast(`Pool '${name}' dihapus.`, "success"); load(); }
-    catch (e) { toast(e.message, "error"); }
+    await act(`Hapus pool "${name}"?`, "Ya, Hapus", async () => {
+      const r = await api("/api/network/pools/" + encodeURIComponent(name), { method: "DELETE" });
+      load();
+      return r;
+    });
   }
 
   function renderHotspots() {
@@ -323,9 +331,11 @@
   }
 
   async function delHotspot(id, name) {
-    if (!confirm(`Hapus server hotspot "${name}"?`)) return;
-    try { await api("/api/network/hotspot/" + id, { method: "DELETE" }); toast("Server hotspot dihapus.", "success"); load(); }
-    catch (e) { toast(e.message, "error"); }
+    await act(`Hapus server hotspot "${name}"?`, "Ya, Hapus", async () => {
+      const r = await api("/api/network/hotspot/" + id, { method: "DELETE" });
+      load();
+      return r;
+    });
   }
 
   function renderPppoes() {
@@ -363,9 +373,11 @@
   }
 
   async function delPppoe(id, name) {
-    if (!confirm(`Hapus server PPPoE "${name}"?`)) return;
-    try { await api("/api/network/pppoe/" + id, { method: "DELETE" }); toast("Server PPPoE dihapus.", "success"); load(); }
-    catch (e) { toast(e.message, "error"); }
+    await act(`Hapus server PPPoE "${name}"?`, "Ya, Hapus", async () => {
+      const r = await api("/api/network/pppoe/" + id, { method: "DELETE" });
+      load();
+      return r;
+    });
   }
 
   // ---- DHCP ----
@@ -410,14 +422,20 @@
   }
 
   async function toggleDhcp(name, enable) {
-    try { await api(`/api/network/dhcp/${encodeURIComponent(name)}/${enable ? "enable" : "disable"}`, { method: "POST" }); toast(enable ? "DHCP diaktifkan." : "DHCP dinonaktifkan.", "success"); load(); }
-    catch (e) { toast(e.message, "error"); }
+    const label = enable ? "Aktifkan" : "Nonaktifkan";
+    await act(`${label} DHCP "${name}"?`, `Ya, ${label}`, async () => {
+      const r = await api(`/api/network/dhcp/${encodeURIComponent(name)}/${enable ? "enable" : "disable"}`, { method: "POST" });
+      load();
+      return r;
+    });
   }
 
   async function delDhcp(name) {
-    if (!confirm(`Hapus DHCP "${name}"?`)) return;
-    try { await api("/api/network/dhcp/" + encodeURIComponent(name), { method: "DELETE" }); toast("DHCP dihapus.", "success"); load(); }
-    catch (e) { toast(e.message, "error"); }
+    await act(`Hapus DHCP "${name}"?`, "Ya, Hapus", async () => {
+      const r = await api("/api/network/dhcp/" + encodeURIComponent(name), { method: "DELETE" });
+      load();
+      return r;
+    });
   }
 
   // ---- Profile Hotspot ----
@@ -465,8 +483,11 @@
   async function setDns() {
     const servers = document.getElementById("dns-input").value.trim();
     if (!servers) { toast("Daftar DNS wajib diisi.", "error"); return; }
-    try { await api("/api/network/dns", { method: "POST", body: { servers } }); toast(`DNS diset: ${servers}`, "success"); load(); }
-    catch (e) { toast(e.message, "error"); }
+    await act(`Set DNS router menjadi: <b>${esc(servers)}</b>?`, "Ya, Set", async () => {
+      const r = await api("/api/network/dns", { method: "POST", body: { servers } });
+      load();
+      return r;
+    });
   }
 
   // ---- Layanan (keamanan) ----
@@ -486,8 +507,12 @@
   }
 
   async function toggleService(name, enable) {
-    try { await api(`/api/network/services/${encodeURIComponent(name)}/${enable ? "enable" : "disable"}`, { method: "POST" }); toast(enable ? "Layanan diaktifkan." : "Layanan dimatikan.", "success"); load(); }
-    catch (e) { toast(e.message, "error"); }
+    const label = enable ? "Aktifkan" : "Matikan";
+    await act(`${label} layanan <b>${esc(name)}</b>?`, `Ya, ${label}`, async () => {
+      const r = await api(`/api/network/services/${encodeURIComponent(name)}/${enable ? "enable" : "disable"}`, { method: "POST" });
+      load();
+      return r;
+    });
   }
 
   // ---- Edit server PPPoE ----
@@ -529,6 +554,7 @@
   }
 
   async function runQuickSetup() {
+    if (!(await confirmDialog("Jalankan <b>Setup Router dari Awal</b>? Perintah ini akan membuat/mengubah bridge, IP, pool, server, DHCP, NAT & DNS di router.", "Ya, Jalankan"))) return;
     const lan = [...document.querySelectorAll("#qs-lan input:checked")].map(x => x.value);
     const body = {
       identity: document.getElementById("qs-identity").value.trim(),

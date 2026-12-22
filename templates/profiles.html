@@ -98,12 +98,11 @@
       toast(`Profile "${p.name}" masih dipakai ${p.users} user. Pindahkan dulu user-nya.`, "error");
       return;
     }
-    if (!confirm(`Hapus profile "${p.name}"?`)) return;
-    try {
+    await act(`Hapus profile "${p.name}"? Tindakan ini <b>tidak bisa dibatalkan</b>.`, "Ya, Hapus", async () => {
       const r = await api(`/api/profiles?name=${encodeURIComponent(p.name)}`, { method: "DELETE" });
-      toast(r.message || "Profile dihapus.", "success");
       load();
-    } catch (e) { toast(e.message, "error"); }
+      return r;
+    });
   }
 
   load();
