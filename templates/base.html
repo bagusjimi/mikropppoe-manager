@@ -16,7 +16,8 @@
 
         <div class="nav-group">Layanan User</div>
         <a href="/users" class="{{ 'active' if request.path.startswith('/users') }}"><span>👤 User PPPoE</span></a>
-        <a href="/hotspot" class="{{ 'active' if request.path.startswith('/hotspot') }}"><span>📶 User Hotspot</span></a>
+        <a href="/hotspot" class="{{ 'active' if request.path == '/hotspot' or request.path.startswith('/hotspot/') }}"><span>📶 User Hotspot</span></a>
+        <a href="/vouchers" class="{{ 'active' if request.path.startswith('/vouchers') }}"><span>🎟 Voucher Hotspot</span></a>
 
         <div class="nav-group">Sesi</div>
         <a href="/sessions" class="{{ 'active' if request.path.startswith('/sessions') }}"><span>📡 Sesi Aktif</span></a>
@@ -26,11 +27,20 @@
 
         <div class="nav-group">Jaringan</div>
         <a href="/network" class="{{ 'active' if request.path.startswith('/network') }}"><span>🌐 Setup Jaringan</span></a>
+        <a href="/hotspot-template" class="{{ 'active' if request.path.startswith('/hotspot-template') }}"><span>🎨 Template Hotspot</span></a>
 
         <div class="nav-group">Pengaturan</div>
         <a href="/setup" class="{{ 'active' if request.path.startswith('/setup') }}"><span>🔧 Pengaturan Router</span></a>
       </nav>
-      <div class="footer">Hotspot · PPPoE · Jaringan</div>
+      <div class="footer">
+        <div class="footer-user">👤 {{ current_user }}</div>
+        <div class="footer-row">
+          <span>Hotspot · PPPoE · Jaringan</span>
+          <form method="post" action="{{ url_for('logout') }}">
+            <button type="submit" class="logout-btn" title="Keluar dari aplikasi">Keluar</button>
+          </form>
+        </div>
+      </div>
     </aside>
 
     <main class="main">

@@ -539,6 +539,16 @@
       <p class="setup-note" style="margin-top:0">Isi parameter lalu klik "Jalankan". Idempotent — yang sudah ada tidak digandakan. Untuk MikroTik baru/kosong.</p>
       <div class="field"><label>Nama Router (identity)</label><input id="qs-identity" value="${esc(info.identity || "")}"></div>
       <div class="field"><label>Interface WAN (uplink internet)</label><select id="qs-wan">${ifOpts}</select></div>
+      <div class="field"><label>Mode WAN (cara router mendapat internet)</label>
+        <select id="qs-wan-mode">
+          <option value="dhcp" selected>Otomatis — DHCP Client (disarankan)</option>
+          <option value="static">IP Statis (isi manual)</option>
+        </select>
+      </div>
+      <div id="qs-wan-static" style="display:none">
+        <div class="field"><label>IP WAN statis (CIDR)</label><input id="qs-wan-ip" placeholder="mis. 192.168.1.10/24"></div>
+        <div class="field"><label>Gateway WAN</label><input id="qs-wan-gw" placeholder="mis. 192.168.1.1"></div>
+      </div>
       <div class="field"><label>Interface LAN (masuk ke bridge)</label><div id="qs-lan" style="display:flex;flex-wrap:wrap;gap:6px">${interfaces.map(i => `<label style="display:flex;gap:4px;font-weight:400"><input type="checkbox" value="${esc(i.name)}"> ${esc(i.name)}</label>`).join("")}</div></div>
       <div class="field"><label>Nama Bridge</label><input id="qs-bridge" value="bridge-lan"></div>
       <div class="field"><label>Subnet PPPoE</label><input id="qs-pppoe-sub" value="50.50.50.0/24"></div>
@@ -550,15 +560,22 @@
         <button class="btn" onclick="closeModal()">Tutup</button>
         <button class="btn primary" id="qs-run">Jalankan Setup</button>
       </div>`);
+    document.getElementById("qs-wan-mode").onchange = () => {
+      document.getElementById("qs-wan-static").style.display =
+        document.getElementById("qs-wan-mode").value === "static" ? "block" : "none";
+    };
     document.getElementById("qs-run").onclick = runQuickSetup;
   }
 
   async function runQuickSetup() {
-    if (!(await confirmDialog("Jalankan <b>Setup Router dari Awal</b>? Perintah ini akan membuat/mengubah bridge, IP, pool, server, DHCP, NAT & DNS di router.", "Ya, Jalankan"))) return;
+    if (!(await confirmDialog("Jalankan <b>Setup Router dari Awal</b>? Perintah ini akan membuat/mengubah WAN, bridge, IP, pool, server, DHCP, NAT & DNS di router.", "Ya, Jalankan"))) return;
     const lan = [...document.querySelectorAll("#qs-lan input:checked")].map(x => x.value);
     const body = {
       identity: document.getElementById("qs-identity").value.trim(),
       wan_interface: document.getElementById("qs-wan").value,
+      wan_mode: document.getElementById("qs-wan-mode").value,
+      wan_ip: document.getElementById("qs-wan-ip").value.trim(),
+      wan_gateway: document.getElementById("qs-wan-gw").value.trim(),
       lan_interfaces: lan,
       bridge_name: document.getElementById("qs-bridge").value.trim(),
       pppoe_subnet: document.getElementById("qs-pppoe-sub").value.trim(),

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Masuk — Hotspot WiFi</title>
+<style>
+  :root { --blue: #2563eb; --blue2: #3b82f6; }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    color: #0f172a;
+    background:
+      radial-gradient(700px 520px at 8% -10%, rgba(37, 99, 235, .45), transparent 60%),
+      radial-gradient(640px 520px at 108% 112%, rgba(14, 165, 233, .35), transparent 60%),
+      linear-gradient(160deg, #0b1220 0%, #111c33 58%, #0c1830 100%);
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+  }
+
+  .card {
+    width: 100%;
+    max-width: 380px;
+    background: rgba(255, 255, 255, .97);
+    border-radius: 22px;
+    padding: 30px 26px 24px;
+    box-shadow: 0 26px 70px rgba(2, 6, 23, .55);
+    border: 1px solid rgba(255, 255, 255, .35);
+  }
+
+  .icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, var(--blue2), var(--blue));
+    box-shadow: 0 10px 22px rgba(37, 99, 235, .35);
+    margin-bottom: 16px;
+  }
+  .icon svg {
+    width: 27px;
+    height: 27px;
+    fill: none;
+    stroke: #fff;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  h1 { margin: 0 0 5px; font-size: 22px; letter-spacing: -.3px; }
+  .sub { margin: 0 0 16px; font-size: 13px; color: #6b7280; line-height: 1.5; }
+  .net {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #1e40af;
+    background: #eff6ff;
+    border: 1px solid #dbeafe;
+    padding: 3px 10px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+  }
+
+  .tabs {
+    display: flex;
+    gap: 4px;
+    background: #f1f5f9;
+    padding: 4px;
+    border-radius: 12px;
+    margin-bottom: 4px;
+  }
+  .tab {
+    flex: 1;
+    border: 0;
+    background: transparent;
+    padding: 8px 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #64748b;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: background .15s, color .15s, box-shadow .15s;
+  }
+  .tab.active {
+    background: #fff;
+    color: #0f172a;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, .14);
+  }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  label { display: block; font-size: 12px; font-weight: 600; color: #374151; margin: 13px 0 6px; }
+  .wrap { position: relative; display: flex; align-items: center; }
+  .wrap .pre { position: absolute; left: 12px; font-size: 14px; opacity: .45; pointer-events: none; }
+  input {
+    width: 100%;
+    padding: 12px 13px 12px 37px;
+    font-size: 15px;
+    color: #0f172a;
+    background: #fbfcfe;
+    border: 1px solid #dbe0e8;
+    border-radius: 11px;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  input[type="password"] { padding-right: 42px; }
+  input::placeholder { color: #9ca3af; }
+  input:focus { background: #fff; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37, 99, 235, .15); }
+
+  .reveal {
+    position: absolute;
+    right: 6px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    width: auto;
+    margin: 0;
+    padding: 6px 8px;
+    font-size: 14px;
+    color: #6b7280;
+    cursor: pointer;
+  }
+
+  .alert {
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    font-size: 12.5px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    line-height: 1.45;
+    margin-bottom: 10px;
+  }
+  .alert:empty { display: none; }
+
+  button[type="submit"] {
+    width: 100%;
+    margin-top: 20px;
+    padding: 12px;
+    border: 0;
+    border-radius: 11px;
+    font-size: 15px;
+    font-weight: 650;
+    color: #fff;
+    cursor: pointer;
+    background: linear-gradient(180deg, var(--blue2), var(--blue));
+    box-shadow: 0 10px 20px rgba(37, 99, 235, .30);
+    transition: filter .15s, transform .12s;
+  }
+  button[type="submit"]:hover { filter: brightness(1.06); }
+  button[type="submit"]:active { transform: translateY(1px); }
+
+  .foot { margin-top: 16px; text-align: center; font-size: 11.5px; color: #9ca3af; }
+  .foot strong { color: #6b7280; font-weight: 600; }
+
+  @media (max-width: 420px) {
+    .card { border-radius: 18px; padding: 24px 20px 20px; }
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/></svg>
+    </div>
+
+    <h1>Masuk ke WiFi</h1>
+    <p class="sub">Pilih jenis login Anda untuk mulai berselancar.</p>
+    <div class="net">📶 Hotspot WiFi</div>
+
+    <div class="alert" id="err">$(error)</div>
+
+    <div class="tabs" role="tablist" aria-label="Jenis login">
+      <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="user">👤 Username</button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-tab="voucher">🎟 Voucher</button>
+    </div>
+
+    <form class="panel active" id="form-user" data-panel="user" method="post" action="$(link-login-only)">
+      <input type="hidden" name="dst" value="$(link-orig)">
+      <input type="hidden" name="popup" value="true">
+
+      <label for="u-user">Username</label>
+      <div class="wrap">
+        <span class="pre">👤</span>
+        <input id="u-user" name="username" type="text" value="$(username)" placeholder="username"
+               autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      </div>
+
+      <label for="p-user">Password</label>
+      <div class="wrap">
+        <span class="pre">🔒</span>
+        <input id="p-user" name="password" type="password" placeholder="password" autocomplete="current-password" required>
+        <button type="button" class="reveal" id="reveal" aria-label="Tampilkan password">👁</button>
+      </div>
+
+      <button type="submit">Masuk</button>
+    </form>
+
+    <form class="panel" id="form-voucher" data-panel="voucher" method="post" action="$(link-login-only)">
+      <input type="hidden" name="dst" value="$(link-orig)">
+      <input type="hidden" name="popup" value="true">
+      <input type="hidden" name="username" id="u-voucher" value="">
+      <input type="hidden" name="password" id="p-voucher" value="">
+
+      <label for="code">Kode Voucher</label>
+      <div class="wrap">
+        <span class="pre">🎟</span>
+        <input id="code" type="text" value="$(username)" placeholder="mis. A1B2C3"
+               autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+      </div>
+
+      <button type="submit">Masuk</button>
+    </form>
+
+    <div class="foot">Butuh bantuan? <strong>Hubungi admin WiFi</strong></div>
+  </div>
+
+  <script>
+    var tabs = document.querySelectorAll(".tab");
+    var panels = document.querySelectorAll(".panel");
+    tabs.forEach(function (tab) {
+      tab.addEventListener("click", function () {
+        tabs.forEach(function (t) {
+          var on = t === tab;
+          t.classList.toggle("active", on);
+          t.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        panels.forEach(function (p) {
+          p.classList.toggle("active", p.getAttribute("data-panel") === tab.getAttribute("data-tab"));
+        });
+        var first = document.querySelector(".panel.active input[type=text]");
+        if (first) first.focus();
+      });
+    });
+
+    var pwd = document.getElementById("p-user"), rev = document.getElementById("reveal");
+    rev.addEventListener("click", function () {
+      var show = pwd.type === "password";
+      pwd.type = show ? "text" : "password";
+      rev.textContent = show ? "🙈" : "👁";
+      pwd.focus();
+    });
+
+    var vform = document.getElementById("form-voucher");
+    var vcode = document.getElementById("code");
+    vform.addEventListener("submit", function (e) {
+      var v = vcode.value.trim();
+      if (!v) { e.preventDefault(); vcode.focus(); return; }
+      document.getElementById("u-voucher").value = v;
+      document.getElementById("p-voucher").value = v;
+    });
+  </script>
+</body>
+</html>

@@ -35,4 +35,41 @@
        Centang lalu klik "Simpan & Masuk" untuk masuk mode ini.</p>
   </form>
 </div>
+
+<div class="panel">
+  <h2>🔑 Akun Aplikasi</h2>
+  <p class="setup-note">Username login saat ini: <strong>{{ current_user }}</strong>.
+     Ganti password login <strong>aplikasi</strong> di sini (bukan password router).</p>
+  <form class="setup-form" id="pwd-form" autocomplete="off">
+    <label>Password lama
+      <input type="password" id="pwd-old" autocomplete="current-password" required>
+    </label>
+    <label>Password baru
+      <input type="password" id="pwd-new" autocomplete="new-password" minlength="4" placeholder="minimal 4 karakter" required>
+    </label>
+    <label>Ulangi password baru
+      <input type="password" id="pwd-new2" autocomplete="new-password" required>
+    </label>
+    <button type="submit" class="btn primary" id="pwd-save">Ganti Password</button>
+    <p class="setup-note">Password disimpan di file <code>.env</code> di komputer ini.
+       Setelah diganti, gunakan password baru pada login berikutnya.</p>
+  </form>
+</div>
+
+<script>
+  document.getElementById("pwd-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const oldPw = document.getElementById("pwd-old").value;
+    const newPw = document.getElementById("pwd-new").value;
+    const newPw2 = document.getElementById("pwd-new2").value;
+    if (newPw.length < 4) { toast("Password baru minimal 4 karakter.", "error"); return; }
+    if (newPw !== newPw2) { toast("Konfirmasi password baru tidak cocok.", "error"); return; }
+    if (newPw === oldPw) { toast("Password baru harus berbeda dari password lama.", "error"); return; }
+    await act("Ganti password login aplikasi?", "Ya, Ganti", async () => {
+      const r = await api("/api/account/password", { method: "POST", body: { old_password: oldPw, new_password: newPw } });
+      document.getElementById("pwd-form").reset();
+      return r;
+    });
+  });
+</script>
 {% endblock %}

@@ -13,6 +13,10 @@ dari dashboard web — tanpa harus buka Winbox.
 - 📡 **Sesi Aktif** — lihat user yang sedang online (IP, uptime, traffic) dan putuskan sesi.
 - ⚙️ **Profile** — daftar profile/paket bandwidth yang tersedia.
 - 📅 **Masa aktif otomatis** — set/perpanjang masa aktif per user; saat habis otomatis diisolir (ganti profile ke `ISOLIR`), dan otomatis pulih ketika diperpanjang.
+- 🔐 **Login admin aplikasi** — halaman login ringan, ganti password lewat halaman Pengaturan, semua halaman & API terlindungi.
+- 🖧 **Setup Jaringan / Quick Setup** — wizard konfigurasi router kosong (WAN DHCP atau IP statis, DHCP client, DNS, NAT) ala Winbox.
+- 🎨 **Template Login Hotspot** — unduh `login.html` modern & ringan (satu file, dua tab: Username & Voucher) lengkap dengan pratinjau.
+- 🎟 **Generator Voucher Hotspot** — buat 1–100 voucher sekaligus (username = password = kode acak), profile, masa aktif (mulai login pertama via `limit-uptime`), harga; lalu **cetak siap PDF (A4)** dengan pengaturan kolom, baris, margin, dan jarak kartu.
 
 ## Masa Aktif Otomatis (gaya Mikhmon — ditegakkan di ROUTER)
 
@@ -114,9 +118,10 @@ Build `.exe` dibuat **otomatis oleh GitHub Actions** di runner Windows — kompu
 Cara mendapatkan:
 1. Buka tab **Actions** repo → workflow **“Build Windows EXE”** → pilih run terbaru (centang hijau).
 2. Unduh artifact **`MikroPPPoE-windows`** (zip berisi `MikroPPPoE.exe`), lalu ekstrak.
-3. **Klik dua kali `MikroPPPoE.exe`** — browser otomatis terbuka. Bila `.env` belum ada, aplikasi
+3. Atau unduh langsung dari tab **Releases** (rilis bertag `v*` melampirkan `MikroPPPoE.exe`).
+4. **Klik dua kali `MikroPPPoE.exe`** — browser otomatis terbuka. Bila `.env` belum ada, aplikasi
    menampilkan **halaman setup**: isi alamat router, port API, username, dan password → **Simpan & Masuk**.
-4. Selesai — aplikasi langsung masuk dashboard. **Tidak perlu mengedit file apa pun.**
+5. Selesai — aplikasi langsung masuk dashboard. **Tidak perlu mengedit file apa pun.**
 
 Untuk rilis: buat tag `v1.0.0` (`git tag v1.0.0 && git push origin v1.0.0`) → `.exe` otomatis dilampirkan ke **Releases**.
 
@@ -158,10 +163,14 @@ Lalu buka **http://localhost:5000** (atau port yang dipilih).
 app.py            # route & API JSON (kontroler tipis)
 mikrotik.py       # wrapper RouterOS API + pemasang script agent isolir
 masa_aktif.py     # baca/tulis expire= di comment router (tanpa DB/scheduler)
-config.py         # baca config dari env
+hotspot.py        # manajemen hotspot + agent isolir
+voucher.py        # generator voucher hotspot (limit-uptime, username = password = kode)
+network.py        # setup jaringan / quick setup WAN
+config.py         # baca config + kredensial login aplikasi dari env
 launcher.py       # entry point untuk build .exe (PyInstaller)
 start.bat         # peluncur sekali-klik untuk Windows
 templates/        # halaman web (Jinja2)
+hotspot_template/ # template login hotspot siap unggah ke router
 static/style.css  # styling
 .github/workflows # build otomatis .exe (GitHub Actions)
 ```

@@ -1,4 +1,6 @@
+import hmac
 import os
+import secrets
 
 try:
     from dotenv import load_dotenv, set_key
@@ -57,3 +59,49 @@ def save_env_config(host, port, username, password):
         if set_key is not None:
             set_key(ENV_PATH, key, value, quote_mode="never")
     return ENV_PATH
+
+
+# ------------------------- Autentikasi aplikasi -------------------------
+# Kredensial login aplikasi (bukan kredensial router). Ubah lewat .env:
+#   APP_USERNAME=admin
+#   APP_PASSWORD=rahasia
+def app_username():
+    return os.environ.get("APP_USERNAME", "admin")
+
+
+def app_password():
+    return os.environ.get("APP_PASSWORD", "admin")
+
+
+def app_auth_is_default():
+    return app_username() == "admin" and app_password() == "admin"
+
+
+def verify_app_login(username, password):
+    return (
+        hmac.compare_digest(str(username), app_username())
+        and hmac.compare_digest(str(password), app_password())
+    )
+
+
+def set_app_credentials(username, password):
+    """Simpan kredensial login aplikasi ke environment & .env."""
+    os.environ["APP_USERNAME"] = username
+    os.environ["APP_PASSWORD"] = password
+    if set_key is not None:
+        set_key(ENV_PATH, "APP_USERNAME", username, quote_mode="never")
+        set_key(ENV_PATH, "APP_PASSWORD", password, quote_mode="never")
+
+
+def secret_key():
+    key = os.environ.get("SECRET_KEY", "")
+    if key:
+        return key
+    key = secrets.token_hex(32)
+    os.environ["SECRET_KEY"] = key
+    if set_key is not None:
+        try:
+            set_key(ENV_PATH, "SECRET_KEY", key, quote_mode="never")
+        except Exception:
+            pass
+    return key

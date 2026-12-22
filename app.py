@@ -3,15 +3,16 @@ import os
 import re
 import sys
 import traceback
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from flask import Flask, jsonify, redirect, render_template, request, url_for
+from flask import Flask, Response, jsonify, redirect, render_template, request, session, url_for
 
 import config
 import hotspot
 import masa_aktif
 import mikrotik
 import network
+import voucher
 from mikrotik import MikroTikError
 
 BASE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
@@ -20,6 +21,8 @@ app = Flask(
     template_folder=os.path.join(BASE_DIR, "templates"),
     static_folder=os.path.join(BASE_DIR, "static"),
 )
+app.secret_key = config.secret_key()
+app.permanent_session_lifetime = timedelta(hours=12)
 
 
 def ok(data=None, message=None):
@@ -52,12 +55,135 @@ def dashboard_page():
 
 
 @app.before_request
-def require_setup():
+def require_login_and_setup():
+    path = request.path
+    if path.startswith("/static") or path == "/login":
+        return None
+    if not session.get("logged_in"):
+        if path.startswith("/api/"):
+            return fail("Silakan login terlebih dahulu.", 401)
+        return redirect(url_for("login_page", next=path))
     # Selama konfigurasi router belum diisi, paksa ke halaman setup.
-    if request.path.startswith("/static") or request.path == "/setup":
+    if path == "/setup":
         return None
     if not config.is_setup_complete():
         return redirect(url_for("setup_page"))
+
+
+@app.get("/vouchers")
+def vouchers_page():
+    return render_template("vouchers.html")
+
+
+@app.get("/vouchers/print")
+def vouchers_print_page():
+    return render_template("voucher_print.html")
+
+
+@app.post("/api/voucher/generate")
+def api_voucher_generate():
+    data = request.get_json(force=True, silent=True) or {}
+    try:
+        made = voucher.generate(
+            count=data.get("count", 10),
+            length=data.get("length", 6),
+            prefix=data.get("prefix", ""),
+            profile=data.get("profile", "default"),
+            validity_days=data.get("validity_days", 0),
+            price=data.get("price", 0),
+            note=data.get("note", ""),
+        )
+    except ValueError as exc:
+        return fail(str(exc))
+    return ok(
+        {"vouchers": made, "count": len(made)},
+        f"{len(made)} voucher berhasil dibuat.",
+    )
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login_page():
+    if session.get("logged_in"):
+        return redirect(url_for("dashboard_page"))
+    error = ""
+    username = ""
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip()
+        password = request.form.get("password") or ""
+        if config.verify_app_login(username, password):
+            session.clear()
+            session["logged_in"] = True
+            session["username"] = username
+            session.permanent = True
+            nxt = request.args.get("next") or request.form.get("next") or ""
+            if not nxt.startswith("/") or nxt.startswith("//"):
+                nxt = url_for("dashboard_page")
+            return redirect(nxt)
+        error = "Username atau password salah."
+    nxt = request.args.get("next") or request.form.get("next") or ""
+    return render_template(
+        "login.html",
+        error=error,
+        username=username,
+        next=nxt,
+        default_creds=config.app_auth_is_default(),
+    )
+
+
+@app.post("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("login_page"))
+
+
+HOTSPOT_TEMPLATE_PATH = os.path.join(BASE_DIR, "hotspot_template", "login.html")
+
+
+def _hotspot_template_raw():
+    with open(HOTSPOT_TEMPLATE_PATH, encoding="utf-8") as f:
+        return f.read()
+
+
+def _hotspot_template_preview(raw):
+    return (
+        raw.replace("$(link-login-only)", "#")
+        .replace("$(link-orig)", "/")
+        .replace("$(username)", "")
+        .replace("$(error)", "")
+    )
+
+
+@app.get("/hotspot-template")
+def hotspot_template_page():
+    return render_template(
+        "hotspot_template.html",
+        preview=_hotspot_template_preview(_hotspot_template_raw()),
+    )
+
+
+@app.get("/hotspot-template/download")
+def hotspot_template_download():
+    raw = _hotspot_template_raw()
+    return Response(
+        raw,
+        mimetype="text/html; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="login.html"'},
+    )
+
+
+@app.post("/api/account/password")
+def api_account_password():
+    data = request.get_json(force=True, silent=True) or {}
+    old_password = data.get("old_password") or ""
+    new_password = data.get("new_password") or ""
+    if not config.verify_app_login(session.get("username", ""), old_password):
+        return fail("Password lama salah.")
+    if len(new_password) < 4:
+        return fail("Password baru minimal 4 karakter.")
+    if new_password == old_password:
+        return fail("Password baru harus berbeda dari password lama.")
+    config.set_app_credentials(session.get("username") or config.app_username(), new_password)
+    return ok(message="Password aplikasi berhasil diganti. Gunakan password baru saat login berikutnya.")
 
 
 @app.get("/setup")
@@ -69,7 +195,7 @@ def setup_page():
 
 @app.context_processor
 def inject_demo_mode():
-    return {"demo_mode": config.demo_mode()}
+    return {"demo_mode": config.demo_mode(), "current_user": session.get("username", "")}
 
 
 @app.post("/setup")

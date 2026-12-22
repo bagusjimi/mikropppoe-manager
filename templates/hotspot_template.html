@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Template Hotspot{% endblock %}
+{% block heading %}Template Halaman Login Hotspot{% endblock %}
+{% block content %}
+<div class="panel">
+  <h2>🎨 Halaman Login Hotspot (satu file, dua tab)</h2>
+  <p class="setup-note">
+    Satu file <code>login.html</code> berisi <strong>dua pilihan login</strong> yang bisa dipilih lewat tab:
+  </p>
+  <ul class="tpl-steps" style="margin-top:4px">
+    <li><strong>👤 Username</strong> — login biasa dengan username &amp; password.</li>
+    <li><strong>🎟 Voucher</strong> — cukup satu kolom <em>Kode Voucher</em>; kode otomatis dikirim sebagai
+        username &amp; password (username = password = kode voucher).</li>
+  </ul>
+  <p class="setup-note">
+    Ringan (tanpa font/CDN eksternal), modern, dan responsif. Variabel MikroTik sudah terpasang:
+    <code>$(link-login-only)</code>, <code>$(link-orig)</code>, <code>$(username)</code>, <code>$(error)</code>.
+  </p>
+
+  <div class="template-actions">
+    <a class="btn primary" href="/hotspot-template/download">⬇ Unduh login.html</a>
+    <span class="setup-note" style="margin:0">Simpan dengan nama <code>login.html</code>.</span>
+  </div>
+
+  <h3 style="margin:22px 0 10px">Pratinjau</h3>
+  <div class="template-preview">
+    <iframe title="Pratinjau halaman login hotspot" sandbox="allow-scripts" srcdoc="{{ preview }}"></iframe>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>📥 Cara Pasang di Router</h2>
+  <ol class="tpl-steps">
+    <li><strong>Winbox</strong>: buka menu <code>Files</code> → masuk folder <code>hotspot</code> → seret file
+        <code>login.html</code> yang sudah diunduh ke jendela Files, timpa yang lama.</li>
+    <li>Atau lewat <strong>FTP</strong> ke router (login admin) → unggah ke folder <code>hotspot/</code>.</li>
+    <li>Perubahan langsung berlaku. Bila client masih melihat halaman lama, lakukan
+        <em>hard refresh</em> atau buka mode incognito.</li>
+    <li>Halaman lain (<code>alogin.html</code>, <code>status.html</code>, <code>logout.html</code>) tetap
+        memakai bawaan dan tetap berfungsi.</li>
+  </ol>
+</div>
+{% endblock %}

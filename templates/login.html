@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Masuk — MikroManager</title>
+  <style>
+    :root {
+      --bg: #f3f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #6b7280;
+      --border: #dbe0e8;
+      --blue: #2563eb;
+      --blue-2: #3b82f6;
+      --dark: #0b1220;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      grid-template-columns: 1.05fr .95fr;
+    }
+
+    /* ---------- Panel kiri (brand) ---------- */
+    .brand-panel {
+      position: relative;
+      overflow: hidden;
+      padding: 46px 48px;
+      color: #e5e7eb;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background:
+        radial-gradient(820px 560px at -8% -18%, rgba(30, 58, 138, .55), transparent 62%),
+        radial-gradient(700px 520px at 112% 122%, rgba(14, 165, 233, .28), transparent 62%),
+        radial-gradient(520px 380px at 82% -10%, rgba(37, 99, 235, .22), transparent 65%),
+        var(--dark);
+    }
+    .brand-panel::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(rgba(255,255,255,.075) 1px, transparent 1px);
+      background-size: 22px 22px;
+      mask-image: linear-gradient(180deg, rgba(0,0,0,.55), transparent 70%);
+      -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,.55), transparent 70%);
+      pointer-events: none;
+    }
+    .brand-top, .brand-mid, .brand-bottom { position: relative; z-index: 1; }
+    .logo {
+      font-size: 25px;
+      font-weight: 800;
+      letter-spacing: .2px;
+      color: #fff;
+    }
+    .logo span { color: #60a5fa; }
+    .tagline {
+      margin-top: 6px;
+      font-size: 10.5px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: #94a3b8;
+      font-weight: 600;
+    }
+    .brand-mid { max-width: 460px; padding: 22px 0; }
+    .brand-mid h1 {
+      margin: 0 0 14px;
+      font-size: 35px;
+      line-height: 1.15;
+      letter-spacing: -.4px;
+      color: #fff;
+      font-weight: 750;
+    }
+    .brand-mid p {
+      margin: 0 0 24px;
+      font-size: 14.5px;
+      line-height: 1.65;
+      color: #9ca3af;
+    }
+    .features { list-style: none; padding: 0; margin: 0; display: grid; gap: 9px; }
+    .features li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13.5px;
+      color: #d1d5db;
+      background: rgba(255,255,255,.045);
+      border: 1px solid rgba(255,255,255,.075);
+      border-radius: 11px;
+      padding: 10px 13px;
+    }
+    .features .ico { font-size: 15px; opacity: .95; }
+    .brand-bottom { font-size: 11.5px; color: #64748b; letter-spacing: .2px; }
+
+    /* ---------- Panel kanan (form) ---------- */
+    .form-panel {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px;
+      background:
+        radial-gradient(700px 500px at 110% -10%, rgba(37, 99, 235, .06), transparent 60%),
+        var(--bg);
+    }
+    .card {
+      width: 100%;
+      max-width: 386px;
+      background: var(--card);
+      border: 1px solid #edf0f4;
+      border-radius: 18px;
+      padding: 34px 30px 28px;
+      box-shadow: 0 22px 55px rgba(15, 23, 42, .10), 0 2px 6px rgba(15, 23, 42, .05);
+    }
+    .card h2 { margin: 0 0 6px; font-size: 24px; letter-spacing: -.3px; }
+    .card .sub { margin: 0 0 20px; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+
+    .alert, .hint {
+      font-size: 12.5px;
+      line-height: 1.55;
+      padding: 10px 12px;
+      border-radius: 10px;
+      margin-bottom: 8px;
+    }
+    .alert { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+    .hint { background: #eff6ff; color: #1e40af; border: 1px solid #dbeafe; }
+    .hint code {
+      background: rgba(30, 64, 175, .09);
+      padding: 1px 5px;
+      border-radius: 5px;
+      font-size: 11.5px;
+    }
+
+    label {
+      display: block;
+      margin: 14px 0 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #374151;
+    }
+    .input-wrap { position: relative; display: flex; align-items: center; }
+    .input-wrap .pre {
+      position: absolute;
+      left: 13px;
+      font-size: 14px;
+      opacity: .5;
+      pointer-events: none;
+    }
+    .input-wrap input {
+      width: 100%;
+      padding: 12px 14px 12px 39px;
+      font-size: 14.5px;
+      color: var(--text);
+      background: #fbfcfe;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      outline: none;
+      transition: border-color .15s, box-shadow .15s, background .15s;
+    }
+    .input-wrap input::placeholder { color: #9ca3af; }
+    .input-wrap input:focus {
+      background: #fff;
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, .14);
+    }
+    .input-wrap input[type="password"], #username { padding-right: 44px; }
+
+    .reveal {
+      position: absolute;
+      right: 7px;
+      border: 0;
+      background: transparent;
+      font-size: 15px;
+      line-height: 1;
+      padding: 7px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+      opacity: .65;
+    }
+    .reveal:hover { opacity: 1; background: #eef1f6; }
+
+    .submit {
+      width: 100%;
+      margin-top: 22px;
+      padding: 12px;
+      border: 0;
+      border-radius: 10px;
+      font-size: 14.5px;
+      font-weight: 650;
+      color: #fff;
+      background: linear-gradient(180deg, var(--blue-2), var(--blue));
+      box-shadow: 0 8px 18px rgba(37, 99, 235, .28);
+      cursor: pointer;
+      transition: filter .15s, transform .12s, opacity .15s;
+    }
+    .submit:hover { filter: brightness(1.06); }
+    .submit:active { transform: translateY(1px); }
+    .submit:disabled { opacity: .7; cursor: default; transform: none; }
+
+    .foot {
+      margin-top: 18px;
+      text-align: center;
+      font-size: 11.5px;
+      color: #9ca3af;
+    }
+
+    @media (max-width: 900px) {
+      .page { grid-template-columns: 1fr; }
+      .brand-panel {
+        padding: 22px 24px;
+        min-height: auto;
+        justify-content: flex-start;
+      }
+      .brand-mid { padding: 16px 0 0; }
+      .brand-mid h1 { font-size: 22px; margin-bottom: 0; }
+      .brand-mid p, .features, .brand-bottom { display: none; }
+      .brand-top .tagline { margin-top: 4px; }
+      .form-panel { padding: 22px 16px 40px; align-items: flex-start; }
+      .card { max-width: 430px; padding: 26px 22px 22px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <section class="brand-panel">
+      <div class="brand-top">
+        <div class="logo">Mikro<span>Manager</span></div>
+        <div class="tagline">Hotspot · PPPoE · Jaringan</div>
+      </div>
+      <div class="brand-mid">
+        <h1>Kelola router MikroTik<br>dari satu layar.</h1>
+        <p>PPPoE, Hotspot, masa aktif, dan setup jaringan — tanpa pindah-pindah tab Winbox.</p>
+        <ul class="features">
+          <li><span class="ico">⚡</span> Setup router kosong dalam satu form</li>
+          <li><span class="ico">🛡</span> Isolir otomatis saat masa aktif habis</li>
+          <li><span class="ico">🧪</span> Mode Demo untuk belajar tanpa risiko</li>
+        </ul>
+      </div>
+      <div class="brand-bottom">MikroManager · ringan &amp; berjalan lokal</div>
+    </section>
+
+    <section class="form-panel">
+      <form class="card" method="post" action="{{ url_for('login_page') }}">
+        <h2>Masuk</h2>
+        <p class="sub">Masukkan akun administrator untuk melanjutkan.</p>
+
+        {% if error %}<div class="alert">{{ error }}</div>{% endif %}
+        {% if default_creds %}
+        <div class="hint">
+          Login awal: <b>admin</b> / <b>admin</b>.<br>
+          Ubah lewat <code>APP_USERNAME</code> &amp; <code>APP_PASSWORD</code> di file <code>.env</code>.
+        </div>
+        {% endif %}
+
+        <input type="hidden" name="next" value="{{ next }}">
+
+        <label for="username">Username</label>
+        <div class="input-wrap">
+          <span class="pre">👤</span>
+          <input id="username" name="username" type="text" placeholder="admin"
+                 autocomplete="username" value="{{ username or '' }}" required autofocus>
+        </div>
+
+        <label for="password">Password</label>
+        <div class="input-wrap">
+          <span class="pre">🔒</span>
+          <input id="password" name="password" type="password" placeholder="••••••••"
+                 autocomplete="current-password" required>
+          <button type="button" class="reveal" id="reveal" aria-label="Tampilkan password">👁</button>
+        </div>
+
+        <button type="submit" class="submit" id="submit">Masuk</button>
+        <div class="foot">Aplikasi berjalan lokal di jaringan Anda.</div>
+      </form>
+    </section>
+  </div>
+
+  <script>
+    const pwd = document.getElementById("password");
+    const reveal = document.getElementById("reveal");
+    reveal.addEventListener("click", () => {
+      const show = pwd.type === "password";
+      pwd.type = show ? "text" : "password";
+      reveal.textContent = show ? "🙈" : "👁";
+      pwd.focus();
+    });
+    document.querySelector("form").addEventListener("submit", () => {
+      const btn = document.getElementById("submit");
+      btn.disabled = true;
+      btn.textContent = "Memeriksa…";
+    });
+  </script>
+</body>
+</html>

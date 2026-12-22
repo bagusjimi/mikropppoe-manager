@@ -429,6 +429,30 @@ def fix_hotspot_profile_pool(pool):
         return "profil default tidak ada"
 
 
+def ensure_dhcp_client(interface):
+    with api_connection() as api:
+        rows = api.get_resource("/ip/dhcp-client").get(interface=interface)
+        if rows:
+            row = rows[0]
+            if str(row.get("disabled", "false")).lower() in ("true", "yes"):
+                api.get_resource("/ip/dhcp-client").set(id=row["id"], disabled="no")
+                return "diaktifkan"
+            return "sudah ada"
+    with api_connection() as api:
+        api.get_resource("/ip/dhcp-client").add(interface=interface, disabled="no")
+        return interface
+
+
+def ensure_default_route(gateway):
+    with api_connection() as api:
+        rows = api.get_resource("/ip/route").get(**{"dst-address": "0.0.0.0/0"})
+        if any(r.get("gateway") == gateway for r in rows):
+            return "sudah ada"
+    with api_connection() as api:
+        api.get_resource("/ip/route").add(**{"dst-address": "0.0.0.0/0"}, gateway=gateway)
+        return gateway
+
+
 def ensure_masquerade(wan):
     with api_connection() as api:
         rows = api.get_resource("/ip/firewall/nat").get(
@@ -478,6 +502,18 @@ def quick_setup(cfg):
     if cfg.get("identity"):
         with api_connection() as api:
             api.get_resource("/system/identity").set(name=cfg["identity"])
+
+    wan_mode = (cfg.get("wan_mode") or "dhcp").strip().lower()
+    if wan_mode == "static":
+        wan_ip = (cfg.get("wan_ip") or "").strip()
+        wan_gw = (cfg.get("wan_gateway") or "").strip()
+        if wan_ip:
+            cidr = wan_ip if "/" in wan_ip else f"{wan_ip}/24"
+            run("IP WAN (statis)", lambda: ensure_address_on(wan, cidr))
+        if wan_gw:
+            run("Route default (WAN)", lambda: ensure_default_route(wan_gw))
+    else:
+        run("DHCP client WAN", lambda: ensure_dhcp_client(wan))
 
     run("Bridge", lambda: _try(lambda: create_bridge(bridge)))
     for itf in lan:

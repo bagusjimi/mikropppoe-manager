@@ -33,6 +33,7 @@ jobs:
           pyinstaller --noconfirm --onefile --name MikroPPPoE
           --add-data "templates;templates"
           --add-data "static;static"
+          --add-data "hotspot_template;hotspot_template"
           --add-data ".env.example;."
           --collect-all routeros_api
           launcher.py
