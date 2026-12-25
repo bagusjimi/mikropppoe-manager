@@ -47,6 +47,7 @@
 </div>
 
 <div class="panel" id="result-panel" style="display:none">
+  <p id="batch-warning" role="alert" hidden></p>
   <h2>Hasil Voucher <span class="pill blue" id="result-count"></span>
     <span style="float:right;display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn primary" onclick="openPrint()">🖨 Cetak / Ekspor PDF</button>
@@ -108,13 +109,16 @@
     return "Rp " + Number(n || 0).toLocaleString("id-ID");
   }
 
-  function showResult(items, wifiName, save) {
+  function showResult(items, wifiName, save, warning = "") {
+    const alert = document.getElementById("batch-warning");
+    alert.textContent = warning;
+    alert.hidden = !warning;
     if (!items || !items.length) return;
     if (save) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         wifi_name: wifiName || "Hotspot WiFi",
         created_at: new Date().toISOString(),
-        items,
+        items, warning,
       }));
     }
     document.getElementById("result-count").textContent = items.length + " voucher";
@@ -154,7 +158,7 @@
         method: "POST",
         body: { count, length, prefix, profile, validity_days: days, price, note },
       });
-      showResult(r.data.vouchers, wifiName, true);
+      showResult(r.data.vouchers, wifiName, true, r.data.warning);
       return r;
     });
   }
@@ -169,7 +173,7 @@
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
       if (saved && saved.items && saved.items.length) {
         document.getElementById("v-wifi").value = saved.wifi_name || "Hotspot WiFi";
-        showResult(saved.items, saved.wifi_name, false);
+        showResult(saved.items, saved.wifi_name, false, saved.warning);
       }
     } catch (e) { /* abaikan data lokal rusak */ }
   })();

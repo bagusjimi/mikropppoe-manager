@@ -27,6 +27,14 @@ def _generate_codes(count, length, prefix, existing):
     return codes
 
 
+class BatchInterrupted(Exception):
+    def __init__(self, made, uncertain, requested):
+        super().__init__("Pembuatan voucher terhenti.")
+        self.made = made
+        self.uncertain = uncertain
+        self.unattempted = requested - len(made) - 1
+
+
 def generate(count=10, length=6, prefix="", profile="default", validity_days=0,
              price=0, note=""):
     try:
@@ -62,12 +70,13 @@ def generate(count=10, length=6, prefix="", profile="default", validity_days=0,
     comment = (note + hotspot.VOUCHER_MARK) if note else hotspot.VOUCHER_MARK
     made = []
     for code in codes:
-        hotspot.create_user(
-            code, code,
-            profile=profile,
-            comment=comment,
-            limit_uptime=limit_uptime,
-        )
+        try:
+            hotspot.create_user(
+                code, code, profile=profile, comment=comment, limit_uptime=limit_uptime,
+            )
+        except Exception as exc:
+            # Router mungkin sudah menerima add sebelum koneksi terputus.
+            raise BatchInterrupted(made, code, count) from exc
         made.append({
             "code": code,
             "profile": profile,

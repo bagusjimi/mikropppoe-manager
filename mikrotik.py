@@ -187,7 +187,7 @@ def update_user(user_id, **fields):
         "profile", "service", "comment", "remote-address",
         "local-address", "routes", "name",
     }
-    params = {k: v for k, v in fields.items() if k in known and v not in (None, "")}
+    params = {k: v for k, v in fields.items() if k in known and v is not None and (v != "" or k == "comment")}
     if not params:
         return
     with api_connection() as api:
@@ -287,15 +287,24 @@ def list_profiles():
 EXPIRY_SCRIPT = "app-pppoe-exp-check"
 EXPIRY_SCHEDULER = "app-run-pppoe-exp-check"
 
-EXPIRY_AGENT_SOURCE = r'''
-:local iso "ISOLIR"
-:local ml {"jan"="01";"feb"="02";"mar"="03";"apr"="04";"may"="05";"jun"="06";"jul"="07";"aug"="08";"sep"="09";"oct"="10";"nov"="11";"dec"="12"}
+# RouterOS 6 dan 7 lama memakai mmm/dd/yyyy, 7.10+ memakai yyyy-mm-dd.
+CLOCK_SOURCE = r'''
 :local ds [/system clock get date]
-:local tY [:pick $ds 7 11]
-:local tM ($ml->[:pick $ds 0 3])
-:local tD [:pick $ds 4 6]
-:if ([:len $tD] = 1) do={ :set tD ("0" . $tD) }
-:local today [:tonum ($tY . $tM . $tD)]
+:local today 0
+:if (([:len $ds] = 10) && ([:pick $ds 4 5] = "-") && ([:pick $ds 7 8] = "-")) do={
+  :set today [:tonum ([:pick $ds 0 4] . [:pick $ds 5 7] . [:pick $ds 8 10])]
+} else={
+  :local ml {"jan"="01";"feb"="02";"mar"="03";"apr"="04";"may"="05";"jun"="06";"jul"="07";"aug"="08";"sep"="09";"oct"="10";"nov"="11";"dec"="12"}
+  :local mon ($ml->[:pick $ds 0 3])
+  :if (([:len $ds] = 11) && ([:typeof $mon] = "str") && ([:pick $ds 3 4] = "/") && ([:pick $ds 6 7] = "/")) do={
+    :set today [:tonum ([:pick $ds 7 11] . $mon . [:pick $ds 4 6])]
+  }
+}
+:if (([:typeof $today] != "num") || ($today < 19700101) || ($today > 99991231)) do={ :error "Invalid router date" }
+'''
+
+EXPIRY_AGENT_SOURCE = CLOCK_SOURCE + r'''
+:local iso "ISOLIR"
 :foreach s in=[/ppp secret find] do={
   :local c [/ppp secret get $s comment]
   :local pos [:find $c "expire="]
@@ -307,16 +316,16 @@ EXPIRY_AGENT_SOURCE = r'''
     :if ($exp > 0) do={
       :if ($today > $exp) do={
         :if ($prof != $iso) do={
-          :if ([:typeof [:find $c "prof="]] = "nil") do={ /ppp secret set $s comment=($c . ";prof=" . $prof) }
+          :if ([:typeof [:find $c ";prof="]] != "num") do={ /ppp secret set $s comment=($c . ";prof=" . $prof) }
           /ppp secret set $s profile=$iso
           :foreach a in=[/ppp active find name=$nm] do={ /ppp active remove $a }
           :log warning "isolir $nm ($dstr)"
         }
       } else={
         :if ($prof = $iso) do={
-          :local pp [:find $c "prof="]
+          :local pp [:find $c ";prof="]
           :if ([:typeof $pp] = "num") do={
-            :local orig [:pick $c ($pp + 5) [:len $c]]
+            :local orig [:pick $c ($pp + 6) [:len $c]]
             :local sc [:find $orig ";"]
             :if ([:typeof $sc] = "num") do={ :set orig [:pick $orig 0 $sc] }
             /ppp secret set $s profile=$orig comment=([:pick $c 0 $pp])

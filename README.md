@@ -59,8 +59,29 @@ Cara pakai:
 
 ## Kompatibilitas RouterOS
 
-Aplikasi ini **kontroler tipis** — hanya memakai resource API standar, jadi kompatibel dengan
-**RouterOS 6.44 ke atas**, termasuk semua **7.x**. Teruji pada **RouterOS 6.47.9**.
+Target dukungan mencakup **RouterOS 6.44–6.49.x dan 7.x**. Agent PPPoE dan
+Hotspot membaca tanggal seperti `jan/09/2025` (6.x dan 7 lama) atau `2025-01-09`
+(7.10+). Bila format jam router tidak dikenali, agent berhenti sebelum mengubah akun.
+
+### Memperbarui dan memeriksa agent
+
+1. Cadangkan konfigurasi router dan pertahankan file lokal `.env`. Periksa tanggal,
+   zona waktu router dan server, serta ketersediaan profil ISOLIR.
+2. Setelah aplikasi diperbarui, buka Dashboard dan klik **Pasang / Update Script**
+   untuk PPPoE dan Hotspot masing-masing. Pemasangan mengatur interval ke 10 menit
+   secara default. Periksa kembali interval jika sebelumnya memakai jadwal khusus.
+3. Uji di router lab untuk setiap versi yang dipakai. Agent memproses seluruh akun.
+   Gunakan akun uji yang kedaluwarsa kemarin dan akun yang berakhir hari ini.
+   Jalankan kedua agent dan periksa log. Hanya akun kemarin yang seharusnya
+   diisolir. Edit catatan lalu perpanjang akun itu. Pastikan profil PPPoE kembali
+   seperti semula dan Hotspot aktif kembali. Periksa juga setelah satu siklus scheduler.
+4. Edit catatan voucher uji dan pastikan `;voucher=1` tetap ada. Periksa bahwa
+   voucher dihapus setelah batas uptime tercapai. Jika pembuatan terputus,
+   cetak hanya hasil terkonfirmasi dan periksa kode yang ditandai di router
+   sebelum mengganti sisanya.
+
+Jalankan `python -m unittest -v` untuk menguji API dengan simulator dan memeriksa
+indeks tanggal dalam source agent. Simulator tidak mengeksekusi bahasa RouterOS.
 
 | Fitur | Resource yang dipakai |
 |---|---|

@@ -83,6 +83,9 @@ def vouchers_print_page():
 @app.post("/api/voucher/generate")
 def api_voucher_generate():
     data = request.get_json(force=True, silent=True) or {}
+    warning = ""
+    uncertain = None
+    unattempted = 0
     try:
         made = voucher.generate(
             count=data.get("count", 10),
@@ -95,6 +98,14 @@ def api_voucher_generate():
         )
     except ValueError as exc:
         return fail(str(exc))
+    except voucher.BatchInterrupted as exc:
+        made, uncertain, unattempted = exc.made, exc.uncertain, exc.unattempted
+        warning = (
+            f"Proses terhenti. Periksa kode {uncertain} di router sebelum membuat ulang. "
+            f"{unattempted} voucher belum diproses."
+        )
+        if not made:
+            return fail(warning, 502)
     try:
         hotspot.install_expiry_agent()
         agent_installed, agent_note = True, " Agent pembersih voucher terpasang di router."
@@ -102,8 +113,10 @@ def api_voucher_generate():
         agent_installed = False
         agent_note = f" Peringatan: agent hotspot gagal dipasang ({exc})."
     return ok(
-        {"vouchers": made, "count": len(made), "agent_installed": agent_installed},
-        f"{len(made)} voucher berhasil dibuat." + agent_note,
+        {"vouchers": made, "count": len(made), "agent_installed": agent_installed,
+         "partial": bool(uncertain), "uncertain_code": uncertain,
+         "unattempted": unattempted, "warning": warning},
+        f"{len(made)} voucher berhasil dibuat. {warning}" + agent_note,
     )
 
 
@@ -366,15 +379,11 @@ def api_update_user(user_id):
         "comment": data.get("comment"),
         "remote-address": data.get("remote_address"),
     }
-    # Jangan menghapus tag expire= saat admin mengedit "Keterangan".
-    if fields.get("comment") is not None:
-        try:
-            existing = mikrotik.get_user(user_id)
-            exp = masa_aktif.parse_expires(existing["comment"])
-            if exp:
-                fields["comment"] = masa_aktif.build_comment(fields["comment"], exp)
-        except Exception:  # noqa: BLE001
-            pass
+    if fields["comment"] is not None:
+        old = mikrotik.get_user(user_id)["comment"]
+        fields["comment"] = masa_aktif.rewrite_comment(
+            old, fields["comment"], masa_aktif.parse_expires(old)
+        )
     mikrotik.update_user(user_id, **fields)
     return ok(message="Perubahan tersimpan.")
 
@@ -643,15 +652,11 @@ def api_hotspot_update_user(user_id):
         "limit-uptime": data.get("limit_uptime"),
         "limit-bytes-total": data.get("limit_bytes_total"),
     }
-    # Jangan menghapus tag expire= saat admin mengedit "Keterangan".
-    if fields.get("comment") is not None:
-        try:
-            existing = hotspot.get_user(user_id)
-            exp = masa_aktif.parse_expires(existing["comment"])
-            if exp:
-                fields["comment"] = masa_aktif.build_comment(fields["comment"], exp)
-        except Exception:  # noqa: BLE001
-            pass
+    if fields["comment"] is not None:
+        old = hotspot.get_user(user_id)["comment"]
+        fields["comment"] = masa_aktif.rewrite_comment(
+            old, fields["comment"], masa_aktif.parse_expires(old)
+        )
     hotspot.update_user(user_id, **fields)
     return ok(message="Perubahan tersimpan.")
 

@@ -7,8 +7,8 @@ sesi-nya; saat diperpanjang user otomatis diaktifkan kembali oleh agent.
 """
 from datetime import date, timedelta
 
-from mikrotik import MikroTikError, api_connection
-from masa_aktif import build_comment, parse_expires, parse_note
+from mikrotik import CLOCK_SOURCE, MikroTikError, api_connection
+from masa_aktif import rewrite_comment, parse_expires, parse_note
 
 HS_ISO_MARK = ";hs_iso=1"
 VOUCHER_MARK = ";voucher=1"
@@ -95,7 +95,7 @@ def update_user(user_id, **fields):
         "name", "profile", "password", "comment",
         "limit-uptime", "limit-bytes-total", "mac-address",
     }
-    params = {k: v for k, v in fields.items() if k in known and v not in (None, "")}
+    params = {k: v for k, v in fields.items() if k in known and v is not None and (v != "" or k == "comment")}
     if not params:
         return
     with api_connection() as api:
@@ -230,12 +230,11 @@ def set_expiry(name, expires_date, note=None):
     if not user:
         raise MikroTikError(f"User hotspot '{name}' tidak ditemukan di router.")
     comment = user.get("comment", "")
-    if note is None:
-        note = parse_note(comment)
     # Diperpanjang ke masa depan & sedang terisolir oleh script -> aktifkan kembali.
     if expires_date >= date.today() and user.get("disabled") and HS_ISO_MARK in comment:
         _enable_user(user["id"])
-    _set_comment(user["id"], build_comment(note, expires_date))
+    clear = ("hs_iso",) if expires_date >= date.today() else ()
+    _set_comment(user["id"], rewrite_comment(comment, note, expires_date, clear))
     _try_run_agent()
     kick_sessions_by_user(name)
     return status(get_user_by_name(name))
@@ -257,7 +256,7 @@ def remove_expiry(name):
     if not user:
         raise MikroTikError(f"User hotspot '{name}' tidak ditemukan di router.")
     comment = user.get("comment", "")
-    note = parse_note(comment)
+    note = rewrite_comment(comment, None, None, ("hs_iso",))
     if user.get("disabled") and HS_ISO_MARK in comment:
         _enable_user(user["id"])
     _set_comment(user["id"], note)
@@ -267,14 +266,7 @@ def remove_expiry(name):
 # ===================== Router-side expiry agent (hotspot) =====================
 # Saat masa aktif habis: user dinonaktifkan + sesi diputus (isolir).
 # Saat diperpanjang ke masa depan: user diaktifkan kembali oleh scheduler router.
-EXPIRY_AGENT_SOURCE = r'''
-:local ml {"jan"="01";"feb"="02";"mar"="03";"apr"="04";"may"="05";"jun"="06";"jul"="07";"aug"="08";"sep"="09";"oct"="10";"nov"="11";"dec"="12"}
-:local ds [/system clock get date]
-:local tY [:pick $ds 7 11]
-:local tM ($ml->[:pick $ds 0 3])
-:local tD [:pick $ds 4 6]
-:if ([:len $tD] = 1) do={ :set tD ("0" . $tD) }
-:local today [:tonum ($tY . $tM . $tD)]
+EXPIRY_AGENT_SOURCE = CLOCK_SOURCE + r'''
 :foreach s in=[/ip hotspot user find] do={
   :local c [/ip hotspot user get $s comment]
   :local pos [:find $c "expire="]
@@ -286,7 +278,7 @@ EXPIRY_AGENT_SOURCE = r'''
     :if ($exp > 0) do={
       :if ($today > $exp) do={
         :if ($dis != true) do={
-          :if ([:typeof [:find $c "hs_iso=1"]] = "nil") do={ /ip hotspot user set $s comment=($c . ";hs_iso=1") }
+          :if ([:typeof [:find $c "hs_iso=1"]] != "num") do={ /ip hotspot user set $s comment=($c . ";hs_iso=1") }
           /ip hotspot user disable $s
           :foreach a in=[/ip hotspot active find user=$nm] do={ /ip hotspot active remove $a }
           :log warning "hotspot isolir $nm ($dstr)"
@@ -296,7 +288,7 @@ EXPIRY_AGENT_SOURCE = r'''
           :local pp [:find $c ";hs_iso=1"]
           :if ([:typeof $pp] = "num") do={
             /ip hotspot user enable $s
-            /ip hotspot user set $s comment=[:pick $c 0 $pp]
+            /ip hotspot user set $s comment=([:pick $c 0 $pp] . [:pick $c ($pp + 9) [:len $c]])
             :log info "hotspot pulihkan $nm"
           }
         }
