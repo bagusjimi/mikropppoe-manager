@@ -17,3 +17,6 @@ dist/
 .DS_Store
 .idea/
 .vscode/
+
+# Riwayat pelanggan lokal (jangan commit data pelanggan)
+customer_history.sqlite3*
