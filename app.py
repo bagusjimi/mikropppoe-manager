@@ -5,9 +5,10 @@ import sys
 import traceback
 from datetime import datetime, timedelta
 
-from flask import Flask, Response, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, Response, g, jsonify, redirect, render_template, request, session, url_for
 
 import config
+import history
 import hotspot
 import masa_aktif
 import mikrotik
@@ -36,6 +37,35 @@ def ok(data=None, message=None):
 
 def fail(error, status=400):
     return jsonify({"ok": False, "error": str(error)}), status
+
+
+def audit_target(service, user_id=None, name=None):
+    """Resolve the display name before editing or deleting; never persist raw account."""
+    try:
+        if user_id is not None:
+            account = (hotspot if service == "hotspot" else mikrotik).get_user(user_id)
+            return history.customer_label(account.get("name"), account, service)
+        if service == "hotspot":
+            account = hotspot.get_user_by_name(name)
+            return history.customer_label(name, account, service)
+        return history.customer_label(name)
+    except Exception:
+        # Audit lookup alone must not alter existing customer operations.
+        return f"ID {user_id}" if user_id is not None else history.customer_label(name, None, service)
+
+
+def audit_ok(service, customer, action, data=None, message=None, detail=""):
+    """Record confirmed mutations only. An audit failure must not encourage retrying
+    an already-successful router mutation (e.g. voucher batch)."""
+    try:
+        if g.get("history_scope") != history.scope():
+            raise RuntimeError("Router berubah di tengah operasi")
+        history.record_change(g.history_scope, service, customer, action,
+                              session.get("username", ""), detail)
+    except Exception:
+        app.logger.warning("Perubahan akun berhasil tetapi riwayat lokal gagal dicatat")
+        message = (message or "Perubahan berhasil.") + " Peringatan: riwayat lokal gagal dicatat."
+    return ok(data, message)
 
 
 @app.errorhandler(MikroTikError)
@@ -68,6 +98,7 @@ def require_login_and_setup():
         return None
     if not config.is_setup_complete():
         return redirect(url_for("setup_page"))
+    g.history_scope = history.scope()
 
 
 @app.get("/vouchers")
@@ -112,11 +143,13 @@ def api_voucher_generate():
     except Exception as exc:  # noqa: BLE001
         agent_installed = False
         agent_note = f" Peringatan: agent hotspot gagal dipasang ({exc})."
-    return ok(
+    return audit_ok(
+        "hotspot", "Batch voucher", "buat_voucher",
         {"vouchers": made, "count": len(made), "agent_installed": agent_installed,
          "partial": bool(uncertain), "uncertain_code": uncertain,
          "unattempted": unattempted, "warning": warning},
         f"{len(made)} voucher berhasil dibuat. {warning}" + agent_note,
+        detail=f"{len(made)} voucher terkonfirmasi" + (" (batch sebagian)" if uncertain else ""),
     )
 
 
@@ -283,6 +316,28 @@ def sessions_page():
     return render_template("sessions.html")
 
 
+@app.get("/history")
+def history_page():
+    return render_template("history.html")
+
+
+@app.get("/api/history")
+def api_customer_history():
+    try:
+        data = history.read_history(
+            g.history_scope, request.args.get("kind", "sessions"),
+            request.args.get("service", ""), request.args.get("q", ""),
+            int(request.args.get("days", 30)), int(request.args.get("page", 1)),
+        )
+    except ValueError:
+        return fail("Filter riwayat tidak valid.")
+    except Exception:
+        return fail("Riwayat lokal belum dapat dibaca.", 503)
+    response = ok(data)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.get("/profiles")
 def profiles_page():
     return render_template("profiles.html")
@@ -366,7 +421,8 @@ def api_create_user():
         name, password, profile=profile, service=service,
         comment=comment, remote_address=remote,
     )
-    return ok({"id": new_id}, "User berhasil dibuat.")
+    return audit_ok("pppoe", history.customer_label(name, {**data, "password": password}), "buat_akun",
+                    {"id": new_id}, "User berhasil dibuat.")
 
 
 @app.put("/api/users/<user_id>")
@@ -384,26 +440,31 @@ def api_update_user(user_id):
         fields["comment"] = masa_aktif.rewrite_comment(
             old, fields["comment"], masa_aktif.parse_expires(old)
         )
+    customer = audit_target("pppoe", user_id=user_id)
     mikrotik.update_user(user_id, **fields)
-    return ok(message="Perubahan tersimpan.")
+    return audit_ok("pppoe", customer, "ubah_akun", message="Perubahan tersimpan.",
+                    detail=", ".join(key for key, value in fields.items() if value is not None))
 
 
 @app.delete("/api/users/<user_id>")
 def api_delete_user(user_id):
+    customer = audit_target("pppoe", user_id=user_id)
     mikrotik.delete_user(user_id)
-    return ok(message="User dihapus.")
+    return audit_ok("pppoe", customer, "hapus_akun", message="User dihapus.")
 
 
 @app.post("/api/users/<user_id>/enable")
 def api_enable_user(user_id):
+    customer = audit_target("pppoe", user_id=user_id)
     mikrotik.set_user_enabled(user_id, True)
-    return ok(message="User diaktifkan.")
+    return audit_ok("pppoe", customer, "aktifkan", message="User diaktifkan.")
 
 
 @app.post("/api/users/<user_id>/disable")
 def api_disable_user(user_id):
+    customer = audit_target("pppoe", user_id=user_id)
     mikrotik.set_user_enabled(user_id, False)
-    return ok(message="User dinonaktifkan.")
+    return audit_ok("pppoe", customer, "nonaktifkan", message="User dinonaktifkan.")
 
 
 @app.post("/api/users/<user_id>/reset-password")
@@ -412,8 +473,9 @@ def api_reset_password(user_id):
     password = (data.get("password") or "").strip()
     if not password:
         return fail("Password baru wajib diisi.")
+    customer = audit_target("pppoe", user_id=user_id)
     mikrotik.reset_password(user_id, password)
-    return ok(message="Password berhasil direset.")
+    return audit_ok("pppoe", customer, "reset_password", message="Password berhasil direset.")
 
 
 # ---------- API: sessions ----------
@@ -425,7 +487,7 @@ def api_list_sessions():
 @app.post("/api/sessions/<session_id>/kick")
 def api_kick_session(session_id):
     mikrotik.kick_session(session_id)
-    return ok(message="Sesi diputuskan.")
+    return audit_ok("pppoe", f"ID sesi {session_id}", "putus_sesi", message="Sesi diputuskan.")
 
 
 # ---------- API: profiles ----------
@@ -527,8 +589,10 @@ def api_set_subscription(name):
     except ValueError:
         return fail("Tanggal tidak valid (format YYYY-MM-DD).")
     note = data.get("note") if "note" in data else None
+    customer = audit_target("pppoe", name=name)
     info = masa_aktif.set_expiry(name, exp, note=note)
-    return ok(info, "Masa aktif disimpan (expire= ditulis ke router).")
+    return audit_ok("pppoe", customer, "set_masa_aktif", info,
+                    "Masa aktif disimpan (expire= ditulis ke router).", detail=exp.isoformat())
 
 
 @app.post("/api/subscriptions/<name>/extend")
@@ -540,14 +604,17 @@ def api_extend_subscription(name):
         return fail("Jumlah hari tidak valid.")
     if days <= 0:
         return fail("Jumlah hari harus lebih dari 0.")
+    customer = audit_target("pppoe", name=name)
     info = masa_aktif.extend(name, days)
-    return ok(info, f"Masa aktif diperpanjang {days} hari.")
+    return audit_ok("pppoe", customer, "perpanjang", info,
+                    f"Masa aktif diperpanjang {days} hari.", detail=f"{days} hari")
 
 
 @app.delete("/api/subscriptions/<name>")
 def api_delete_subscription(name):
+    customer = audit_target("pppoe", name=name)
     masa_aktif.remove_expiry(name)
-    return ok(message="Masa aktif dihapus.")
+    return audit_ok("pppoe", customer, "hapus_masa_aktif", message="Masa aktif dihapus.")
 
 
 # ---------- API: agent expiry di router (gaya Mikhmon) ----------
@@ -639,7 +706,8 @@ def api_hotspot_create_user():
         limit_uptime=(data.get("limit_uptime") or "").strip(),
         limit_bytes_total=(data.get("limit_bytes_total") or "").strip(),
     )
-    return ok({"id": new_id}, "User hotspot berhasil dibuat.")
+    return audit_ok("hotspot", history.customer_label(name, {**data, "password": password}, "hotspot"), "buat_akun",
+                    {"id": new_id}, "User hotspot berhasil dibuat.")
 
 
 @app.put("/api/hotspot/users/<user_id>")
@@ -657,26 +725,31 @@ def api_hotspot_update_user(user_id):
         fields["comment"] = masa_aktif.rewrite_comment(
             old, fields["comment"], masa_aktif.parse_expires(old)
         )
+    customer = audit_target("hotspot", user_id=user_id)
     hotspot.update_user(user_id, **fields)
-    return ok(message="Perubahan tersimpan.")
+    return audit_ok("hotspot", customer, "ubah_akun", message="Perubahan tersimpan.",
+                    detail=", ".join(key for key, value in fields.items() if value is not None))
 
 
 @app.delete("/api/hotspot/users/<user_id>")
 def api_hotspot_delete_user(user_id):
+    customer = audit_target("hotspot", user_id=user_id)
     hotspot.delete_user(user_id)
-    return ok(message="User hotspot dihapus.")
+    return audit_ok("hotspot", customer, "hapus_akun", message="User hotspot dihapus.")
 
 
 @app.post("/api/hotspot/users/<user_id>/enable")
 def api_hotspot_enable_user(user_id):
+    customer = audit_target("hotspot", user_id=user_id)
     hotspot.set_user_enabled(user_id, True)
-    return ok(message="User hotspot diaktifkan.")
+    return audit_ok("hotspot", customer, "aktifkan", message="User hotspot diaktifkan.")
 
 
 @app.post("/api/hotspot/users/<user_id>/disable")
 def api_hotspot_disable_user(user_id):
+    customer = audit_target("hotspot", user_id=user_id)
     hotspot.set_user_enabled(user_id, False)
-    return ok(message="User hotspot dinonaktifkan.")
+    return audit_ok("hotspot", customer, "nonaktifkan", message="User hotspot dinonaktifkan.")
 
 
 @app.post("/api/hotspot/users/<user_id>/reset-password")
@@ -685,8 +758,9 @@ def api_hotspot_reset_password(user_id):
     password = (data.get("password") or "").strip()
     if not password:
         return fail("Password baru wajib diisi.")
+    customer = audit_target("hotspot", user_id=user_id)
     hotspot.reset_password(user_id, password)
-    return ok(message="Password berhasil direset.")
+    return audit_ok("hotspot", customer, "reset_password", message="Password berhasil direset.")
 
 
 @app.get("/api/hotspot/profiles")
@@ -702,7 +776,7 @@ def api_hotspot_sessions():
 @app.post("/api/hotspot/sessions/<session_id>/kick")
 def api_hotspot_kick_session(session_id):
     hotspot.kick_session(session_id)
-    return ok(message="Sesi hotspot diputuskan.")
+    return audit_ok("hotspot", f"ID sesi {session_id}", "putus_sesi", message="Sesi hotspot diputuskan.")
 
 
 @app.get("/api/hotspot/subscriptions")
@@ -725,7 +799,10 @@ def api_hotspot_set_subscription(name):
     except ValueError:
         return fail("Tanggal tidak valid (format YYYY-MM-DD).")
     note = data.get("note") if "note" in data else None
-    return ok(hotspot.set_expiry(name, exp, note=note), "Masa aktif hotspot disimpan.")
+    customer = audit_target("hotspot", name=name)
+    info = hotspot.set_expiry(name, exp, note=note)
+    return audit_ok("hotspot", customer, "set_masa_aktif", info,
+                    "Masa aktif hotspot disimpan.", detail=exp.isoformat())
 
 
 @app.post("/api/hotspot/subscriptions/<name>/extend")
@@ -737,13 +814,17 @@ def api_hotspot_extend_subscription(name):
         return fail("Jumlah hari tidak valid.")
     if days <= 0:
         return fail("Jumlah hari harus lebih dari 0.")
-    return ok(hotspot.extend(name, days), f"Masa aktif hotspot diperpanjang {days} hari.")
+    customer = audit_target("hotspot", name=name)
+    info = hotspot.extend(name, days)
+    return audit_ok("hotspot", customer, "perpanjang", info,
+                    f"Masa aktif hotspot diperpanjang {days} hari.", detail=f"{days} hari")
 
 
 @app.delete("/api/hotspot/subscriptions/<name>")
 def api_hotspot_delete_subscription(name):
+    customer = audit_target("hotspot", name=name)
     hotspot.remove_expiry(name)
-    return ok(message="Masa aktif hotspot dihapus.")
+    return audit_ok("hotspot", customer, "hapus_masa_aktif", message="Masa aktif hotspot dihapus.")
 
 
 @app.get("/api/hotspot/agent/status")
@@ -1040,6 +1121,7 @@ def run_server():
         import webbrowser
 
         threading.Timer(1.5, lambda: webbrowser.open(f"http://localhost:{port}/")).start()
+    history.start_monitor()
     app.run(host="0.0.0.0", port=port, debug=False)
 
 
