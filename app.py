@@ -80,6 +80,20 @@ def vouchers_print_page():
     return render_template("voucher_print.html")
 
 
+@app.get("/api/voucher/router")
+def api_voucher_router():
+    rows = []
+    for user in hotspot.list_users():
+        name = user.get("name", "")
+        if name in ("default", "default-trial") or name.startswith("T-"):
+            continue
+        rows.append({"name": name, "profile": user.get("profile", ""),
+                     "marked": hotspot.VOUCHER_MARK in user.get("comment", ""),
+                     "disabled": user.get("disabled", False), "online": user.get("online", False),
+                     "uptime": user.get("uptime", ""), "limit_uptime": user.get("limit_uptime", "")})
+    return ok(rows)
+
+
 @app.post("/api/voucher/generate")
 def api_voucher_generate():
     data = request.get_json(force=True, silent=True) or {}
@@ -165,7 +179,11 @@ def _hotspot_template_raw():
 
 def _hotspot_template_preview(raw):
     return (
-        raw.replace("$(link-login-only)", "#")
+        raw.replace("$(if trial == 'yes')", "")
+        .replace("$(endif)", "")
+        .replace("$(link-orig-esc)", "")
+        .replace("$(mac-esc)", "preview")
+        .replace("$(link-login-only)", "#")
         .replace("$(link-orig)", "/")
         .replace("$(username)", "")
         .replace("$(error)", "")
@@ -188,6 +206,48 @@ def hotspot_template_download():
         mimetype="text/html; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="login.html"'},
     )
+
+
+@app.get("/api/hotspot/trial")
+def hotspot_trial_get():
+    name = request.args.get("server", "").strip()
+    if not name:
+        return fail("Pilih server Hotspot.")
+    return ok(network.get_hotspot_trial(name))
+
+
+@app.post("/api/hotspot/trial")
+def hotspot_trial_set():
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data.get("enabled"), bool):
+        return fail("Status trial tidak valid.")
+    profile = network.set_hotspot_trial(str(data.get("server", "")).strip(), data["enabled"],
+        str(data.get("limit", "")).strip(), str(data.get("reset", "")).strip(),
+        str(data.get("user_profile", "")).strip())
+    return ok(message="Pengaturan trial tersimpan pada profil server " + profile)
+
+
+@app.post("/api/hotspot-template/install")
+def hotspot_template_install():
+    data = request.form if request.mimetype == "multipart/form-data" else (request.get_json(silent=True) or {})
+    name = str(data.get("server") or "").strip()
+    if not name:
+        return fail("Pilih server Hotspot.")
+    try:
+        port = int(data.get("ftp_port", 21))
+        if not 1 <= port <= 65535:
+            raise ValueError
+    except (ValueError, TypeError):
+        return fail("Port FTP harus antara 1 dan 65535.")
+    upload = request.files.get("login_file")
+    content = None
+    if upload and upload.filename:
+        if not upload.filename.lower().endswith((".html", ".htm")):
+            return fail("Pilih file HTML.")
+        content = upload.stream.read(1024 * 1024 + 1)
+        if not content or len(content) > 1024 * 1024:
+            return fail("File HTML harus berisi data dan maksimal 1 MB.")
+    return ok(message=network.install_hotspot_login(name, port, content))
 
 
 @app.post("/api/account/password")

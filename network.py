@@ -480,6 +480,115 @@ def mikrotik_create_ppp_profile(name, rate_limit, local_address, remote_address)
         raise
 
 
+def get_hotspot_trial(server_name):
+    with api_connection() as api:
+        servers = api.get_resource("/ip/hotspot").get(name=server_name)
+        if not servers:
+            raise MikroTikError("Server Hotspot tidak ditemukan.")
+        profile_name = servers[0].get("profile", "default")
+        profiles = api.get_resource("/ip/hotspot/profile").get(name=profile_name)
+        if not profiles:
+            raise MikroTikError("Profil server Hotspot tidak ditemukan.")
+        profile = profiles[0]
+        methods = profile.get("login-by", "").split(",")
+        users = api.get_resource("/ip/hotspot/user/profile").get()
+        return {"server_profile": profile_name, "enabled": "trial" in methods,
+                "limit": profile.get("trial-uptime-limit", "15m"),
+                "reset": profile.get("trial-uptime-reset", "1d"),
+                "user_profile": profile.get("trial-user-profile", "default"),
+                "profiles": [x.get("name") for x in users if x.get("name")]}
+
+
+def set_hotspot_trial(server_name, enabled, limit, reset, user_profile):
+    import re
+    for label, value in (("Durasi", limit), ("Jeda reset", reset)):
+        if not (re.fullmatch(r"[1-9][0-9]{0,4}[mhd]", value) or re.fullmatch(r"(?:[0-9]+d)?[0-9]{1,3}:[0-5][0-9]:[0-5][0-9]", value)) or value in ("00:00:00", "0:00:00") :
+            raise MikroTikError(label + " harus berupa angka positif diikuti m, h, atau d (contoh 15m, 1d).")
+    with api_connection() as api:
+        servers = api.get_resource("/ip/hotspot").get(name=server_name)
+        if not servers:
+            raise MikroTikError("Server Hotspot tidak ditemukan.")
+        resource = api.get_resource("/ip/hotspot/profile")
+        rows = resource.get(name=servers[0].get("profile", "default"))
+        if not rows:
+            raise MikroTikError("Profil server Hotspot tidak ditemukan.")
+        if not api.get_resource("/ip/hotspot/user/profile").get(name=user_profile):
+            raise MikroTikError("Profil pengguna trial tidak ditemukan.")
+        row = rows[0]
+        methods = [x for x in row.get("login-by", "").split(",") if x and x != "trial"]
+        if enabled:
+            methods.append("trial")
+        if not methods:
+            raise MikroTikError("Minimal satu metode login harus tetap aktif.")
+        resource.set(id=row["id"], **{"login-by": ",".join(methods), "trial-uptime-limit": limit,
+                                      "trial-uptime-reset": reset, "trial-user-profile": user_profile})
+        return row.get("name", "default")
+
+
+def install_hotspot_login(server_name, ftp_port=21, html_content=None):
+    """Upload template melalui FTP, dengan cadangan di direktori router."""
+    from ftplib import FTP
+    from io import BytesIO
+    from pathlib import Path
+    from datetime import datetime
+    import sys
+    import uuid
+    import config
+
+    if config.demo_mode():
+        return "Mode demo: unggah disimulasikan."
+    port = int(ftp_port)
+    if not 1 <= port <= 65535:
+        raise MikroTikError("Port FTP harus antara 1 dan 65535.")
+    with api_connection() as api:
+        servers = api.get_resource("/ip/hotspot").get(name=server_name)
+        if not servers:
+            raise MikroTikError("Server Hotspot tidak ditemukan; template tidak dipasang.")
+        profiles = api.get_resource("/ip/hotspot/profile").get(name=servers[0].get("profile", "default"))
+        if not profiles:
+            raise MikroTikError("Profil server Hotspot tidak ditemukan.")
+        directory = profiles[0].get("html-directory", "hotspot")
+    if not directory or any(part in ("", ".", "..") for part in directory.strip("/").split("/")):
+        raise MikroTikError("Direktori HTML Hotspot tidak valid.")
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    template = base / "hotspot_template" / "login.html"
+    settings = config.get_router_config()
+    ftp = FTP()
+    original_moved = False
+    temp = ".login-new-" + uuid.uuid4().hex + ".html"
+    backup = "login-backup-" + datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:8] + ".html"
+    try:
+        ftp.connect(settings["host"], port, timeout=12)
+        ftp.login(settings["username"], settings["password"])
+        ftp.cwd(directory)
+        names = ftp.nlst()
+        exists = any(name.rsplit("/", 1)[-1] == "login.html" for name in names)
+        content = html_content if html_content is not None else template.read_bytes()
+        ftp.storbinary("STOR " + temp, BytesIO(content))
+        if exists:
+            ftp.rename("login.html", backup)
+            original_moved = True
+        try:
+            ftp.rename(temp, "login.html")
+        except Exception:
+            if original_moved:
+                try:
+                    ftp.rename(backup, "login.html")
+                except Exception:
+                    raise MikroTikError("Upload gagal dan pemulihan otomatis gagal; pulihkan " + backup + " secara manual.")
+            raise
+        return "Terpasang di " + directory + "/login.html" + ("; cadangan: " + backup if exists else "")
+    except MikroTikError:
+        raise
+    except Exception as exc:
+        raise MikroTikError("Upload FTP gagal; pastikan FTP dapat diakses dan akun memiliki izin. " + str(exc)) from exc
+    finally:
+        try:
+            ftp.quit()
+        except Exception:
+            ftp.close()
+
+
 def quick_setup(cfg):
     """Provision router kosong menjadi server Hotspot + PPPoE (idempotent)."""
     logs = []
@@ -495,6 +604,8 @@ def quick_setup(cfg):
     hot_sub = cfg.get("hotspot_subnet") or "192.168.88.0/24"
     wan = (cfg.get("wan_interface") or "ether1").strip()
     lan = cfg.get("lan_interfaces") or []
+    if wan in lan:
+        raise MikroTikError("Interface WAN tidak boleh dipilih sebagai LAN.")
     pppoe_pool = (cfg.get("pppoe_pool") or "pool-pppoe").strip()
     hot_pool = (cfg.get("hotspot_pool") or "pool-hotspot").strip()
     dns = (cfg.get("dns_server") or "1.1.1.1,8.8.8.8").strip()

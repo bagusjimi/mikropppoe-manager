@@ -22,6 +22,29 @@
     <span class="setup-note" style="margin:0">Simpan dengan nama <code>login.html</code>.</span>
   </div>
 
+  <h3 style="margin:22px 0 10px">Pasang ke router</h3>
+  <p class="setup-note">Pasang template aplikasi ke server Hotspot kapan saja. File login lama dicadangkan di folder yang sama. Transfer menggunakan FTP dan akun router; FTP harus dapat diakses. Gunakan jaringan tepercaya atau VPN karena FTP tidak terenkripsi.</p>
+  <div class="setup-form">
+    <label>Server Hotspot <select id="install-server"><option value="">Memuat server…</option></select></label>
+    <label>File HTML sendiri (opsional) <input type="file" id="install-file" accept=".html,.htm,text/html"></label>
+    <p class="setup-note">Kosongkan untuk memakai template aplikasi. File pilihan dipasang sebagai login.html; pastikan gambar dan file pendukung tersedia di router.</p>
+    <label>Port FTP router <input type="number" id="install-port" value="21" min="1" max="65535"></label>
+    <button class="btn primary" id="install-login" type="button">Pasang halaman login</button>
+    <p id="install-status" class="setup-note" role="status"></p>
+  </div>
+
+  <h3 style="margin:22px 0 10px">Pengaturan Coba Gratis</h3>
+  <p class="setup-note">Pengaturan berlaku pada profil server yang dipilih, termasuk server lain yang memakai profil tersebut. Kecepatan mengikuti profil pengguna trial. Tombol Coba Gratis muncul pada template aplikasi jika trial tersedia; pasang kembali template setelah mengubahnya.</p>
+  <div class="setup-form">
+    <label><input type="checkbox" id="trial-enabled"> Aktifkan Coba Gratis</label>
+    <label>Durasi akses <input id="trial-limit" value="15m" placeholder="15m"></label>
+    <label>Jeda reset <input id="trial-reset" value="1d" placeholder="1d"></label>
+    <label>Profil pengguna trial <select id="trial-profile"></select></label>
+    <p class="setup-note">Gunakan m untuk menit, h untuk jam, d untuk hari. Contoh: 15m dan 1d. Penggunaan diidentifikasi dari perangkat dan tidak sepenuhnya mencegah penggunaan ulang.</p>
+    <button type="button" class="btn primary" id="trial-save" disabled>Simpan pengaturan trial</button>
+    <p id="trial-status" class="setup-note" role="status"></p>
+  </div>
+
   <h3 style="margin:22px 0 10px">Pratinjau</h3>
   <div class="template-preview">
     <iframe title="Pratinjau halaman login hotspot" sandbox="allow-scripts" srcdoc="{{ preview }}"></iframe>
@@ -40,4 +63,68 @@
         memakai bawaan dan tetap berfungsi.</li>
   </ol>
 </div>
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  const select = document.getElementById("install-server");
+  const status = document.getElementById("install-status");
+  const button = document.getElementById("install-login");
+  const trialStatus = document.getElementById("trial-status");
+  const trialSave = document.getElementById("trial-save");
+  async function loadTrial() {
+    trialSave.disabled = true;
+    trialStatus.textContent = "Memuat pengaturan trial…";
+    try {
+      const result = await api("/api/hotspot/trial?server=" + encodeURIComponent(select.value));
+      const t = result.data;
+      document.getElementById("trial-enabled").checked = t.enabled;
+      document.getElementById("trial-limit").value = t.limit;
+      document.getElementById("trial-reset").value = t.reset;
+      const profiles = document.getElementById("trial-profile");
+      profiles.replaceChildren();
+      for (const name of t.profiles) { const option = document.createElement("option"); option.value = name; option.textContent = name; profiles.appendChild(option); }
+      profiles.value = t.user_profile;
+      trialStatus.textContent = "Profil server: " + t.server_profile;
+      trialSave.disabled = false;
+    } catch (error) { trialStatus.textContent = "Gagal memuat trial: " + error.message; }
+  }
+  select.addEventListener("change", loadTrial);
+  trialSave.onclick = async () => {
+    if (!(await confirmDialog("Simpan pengaturan trial pada profil server yang dipilih? Server lain dengan profil yang sama juga terpengaruh.", "Ya, Simpan"))) return;
+    trialSave.disabled = true;
+    try {
+      const result = await api("/api/hotspot/trial", {method: "POST", body: {server: select.value, enabled: document.getElementById("trial-enabled").checked, limit: document.getElementById("trial-limit").value.trim(), reset: document.getElementById("trial-reset").value.trim(), user_profile: document.getElementById("trial-profile").value}});
+      trialStatus.textContent = result.message;
+    } catch (error) { trialStatus.textContent = "Gagal menyimpan: " + error.message; }
+    finally { trialSave.disabled = false; }
+  };
+  try {
+    const result = await api("/api/network/hotspot");
+    select.replaceChildren();
+    for (const server of result.data) {
+      const option = document.createElement("option");
+      option.value = server.name; option.textContent = server.name;
+      select.appendChild(option);
+    }
+    if (!select.options.length) { status.textContent = "Tidak ada server Hotspot."; button.disabled = true; }
+    else { await loadTrial(); }
+  } catch (error) { select.replaceChildren(); status.textContent = "Gagal memuat server Hotspot: " + error.message; button.disabled = true; }
+  button.onclick = async () => {
+    if (!select.value) { status.textContent = "Pilih server Hotspot."; return; }
+    if (!(await confirmDialog("Pasang template ini ke router? File login lama akan dicadangkan.", "Ya, Pasang"))) return;
+    button.disabled = true; status.textContent = "Memasang halaman login…";
+    try {
+      const body = new FormData();
+      body.append("server", select.value);
+      body.append("ftp_port", document.getElementById("install-port").value);
+      const file = document.getElementById("install-file").files[0];
+      if (file) body.append("login_file", file);
+      const response = await fetch("/api/hotspot-template/install", {method: "POST", body});
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || "Gagal memasang halaman login.");
+      status.textContent = result.message || "Halaman login terpasang.";
+    } catch (error) { status.textContent = "Pemasangan gagal: " + error.message; }
+    finally { button.disabled = false; }
+  };
+});
+</script>
 {% endblock %}

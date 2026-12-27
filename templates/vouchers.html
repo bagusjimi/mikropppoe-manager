@@ -46,6 +46,14 @@
   </div>
 </div>
 
+<div class="panel">
+  <h2>Voucher dan akun Hotspot di router</h2>
+  <p class="setup-note">Voucher bertanda dibuat atau dikenali aplikasi. Akun lain ditampilkan agar bisa diperiksa; status voucher tidak dapat dipastikan otomatis. Pengelolaan dilakukan melalui menu Hotspot.</p>
+  <button class="btn" type="button" onclick="loadRouterVouchers()">↻ Muat ulang dari router</button>
+  <p id="router-voucher-status" role="status" class="setup-note">Memuat…</p>
+  <div class="voucher-table-wrap"><table><thead><tr><th>Kode / user</th><th>Profil</th><th>Jenis</th><th>Pemakaian</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="router-voucher-body"></tbody></table></div>
+</div>
+
 <div class="panel" id="result-panel" style="display:none">
   <p id="batch-warning" role="alert" hidden></p>
   <h2>Hasil Voucher <span class="pill blue" id="result-count"></span>
@@ -86,6 +94,18 @@
     const d = document.createElement("div");
     d.textContent = s ?? "";
     return d.innerHTML;
+  }
+
+  async function loadRouterVouchers() {
+    const status = document.getElementById("router-voucher-status");
+    const body = document.getElementById("router-voucher-body");
+    status.textContent = "Memuat dari router…";
+    try {
+      const result = await api("/api/voucher/router");
+      const rows = result.data || [];
+      body.innerHTML = rows.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.profile)}</td><td>${u.marked ? "Voucher aplikasi" : "Akun Hotspot — periksa"}</td><td>${esc(u.uptime || "0s")} / ${esc(u.limit_uptime || "tanpa batas")}</td><td>${u.disabled ? "Nonaktif" : u.online ? "Online" : "Offline"}</td><td><a href="/hotspot?search=${encodeURIComponent(u.name)}">Kelola</a></td></tr>`).join("");
+      status.textContent = rows.length ? rows.length + " akun ditemukan." : "Tidak ada akun Hotspot yang dapat ditampilkan.";
+    } catch (e) { body.replaceChildren(); status.textContent = "Gagal memuat dari router: " + e.message; }
   }
 
   async function loadProfiles() {
@@ -168,6 +188,7 @@
   }
 
   (async function init() {
+    loadRouterVouchers();
     await loadProfiles();
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");

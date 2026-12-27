@@ -47,6 +47,7 @@
 {% endblock %}
 {% block scripts %}
 <script>
+  document.getElementById("search").value = new URLSearchParams(window.location.search).get("search") || "";
   let users = [];
   let profiles = [];
 

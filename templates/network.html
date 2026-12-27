@@ -537,7 +537,7 @@
     const ifOpts = interfaces.map(i => `<option value="${esc(i.name)}" ${i.name === "ether1" ? "selected" : ""}>${esc(i.name)}</option>`).join("");
     openModal("⚡ Setup Router dari Awal (Hotspot + PPPoE)", `
       <p class="setup-note" style="margin-top:0">Isi parameter lalu klik "Jalankan". Idempotent — yang sudah ada tidak digandakan. Untuk MikroTik baru/kosong.</p>
-      <div class="field"><label>Nama Router (identity)</label><input id="qs-identity" value="${esc(info.identity || "")}"></div>
+      <div class="field"><label>Nama Router (identity)</label><input id="qs-identity" value="${esc(info.identity || "MikroTik")}"></div>
       <div class="field"><label>Interface WAN (uplink internet)</label><select id="qs-wan">${ifOpts}</select></div>
       <div class="field"><label>Mode WAN (cara router mendapat internet)</label>
         <select id="qs-wan-mode">
@@ -549,7 +549,7 @@
         <div class="field"><label>IP WAN statis (CIDR)</label><input id="qs-wan-ip" placeholder="mis. 192.168.1.10/24"></div>
         <div class="field"><label>Gateway WAN</label><input id="qs-wan-gw" placeholder="mis. 192.168.1.1"></div>
       </div>
-      <div class="field"><label>Interface LAN (masuk ke bridge)</label><div id="qs-lan" style="display:flex;flex-wrap:wrap;gap:6px">${interfaces.map(i => `<label style="display:flex;gap:4px;font-weight:400"><input type="checkbox" value="${esc(i.name)}"> ${esc(i.name)}</label>`).join("")}</div></div>
+      <div class="field"><label>Interface LAN (masuk ke bridge)</label><div id="qs-lan" style="display:flex;flex-wrap:wrap;gap:6px">${interfaces.map(i => `<label style="display:flex;gap:4px;font-weight:400"><input type="checkbox" value="${esc(i.name)}" ${/^ether(?:[2-9]|[1-9][0-9]+)$/i.test(i.name) ? "checked" : ""}> ${esc(i.name)}</label>`).join("")}</div><p class="setup-note">Port ether2 dan seterusnya dipilih secara awal. Periksa pilihan sesuai kabel Anda; interface WAN tidak boleh dipilih sebagai LAN.</p></div>
       <div class="field"><label>Nama Bridge</label><input id="qs-bridge" value="bridge-lan"></div>
       <div class="field"><label>Subnet PPPoE</label><input id="qs-pppoe-sub" value="50.50.50.0/24"></div>
       <div class="field"><label>Subnet Hotspot</label><input id="qs-hot-sub" value="192.168.88.0/24"></div>
@@ -564,12 +564,22 @@
       document.getElementById("qs-wan-static").style.display =
         document.getElementById("qs-wan-mode").value === "static" ? "block" : "none";
     };
+    const syncWanLan = () => {
+      const wan = document.getElementById("qs-wan").value;
+      document.querySelectorAll("#qs-lan input").forEach(input => {
+        input.disabled = input.value === wan;
+        if (input.disabled) input.checked = false;
+      });
+    };
+    document.getElementById("qs-wan").addEventListener("change", syncWanLan);
+    syncWanLan();
     document.getElementById("qs-run").onclick = runQuickSetup;
   }
 
   async function runQuickSetup() {
-    if (!(await confirmDialog("Jalankan <b>Setup Router dari Awal</b>? Perintah ini akan membuat/mengubah WAN, bridge, IP, pool, server, DHCP, NAT & DNS di router.", "Ya, Jalankan"))) return;
     const lan = [...document.querySelectorAll("#qs-lan input:checked")].map(x => x.value);
+    if (lan.includes(document.getElementById("qs-wan").value)) { toast("Interface WAN tidak boleh dipilih sebagai LAN.", "error"); return; }
+    if (!(await confirmDialog("Jalankan <b>Setup Router dari Awal</b>? Perintah ini akan membuat/mengubah WAN, bridge, IP, pool, server, DHCP, NAT & DNS di router.", "Ya, Jalankan"))) return;
     const body = {
       identity: document.getElementById("qs-identity").value.trim(),
       wan_interface: document.getElementById("qs-wan").value,
