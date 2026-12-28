@@ -1,6 +1,7 @@
 """Uji lokal tanpa menghubungi router."""
 import os
 import re
+import tempfile
 import unittest
 from datetime import date, timedelta
 from unittest.mock import patch
@@ -15,7 +16,9 @@ import mikrotik
 class RouterTests(unittest.TestCase):
     def setUp(self):
         self.router = fake_router.FakeApi()
-        for change in (patch.dict(os.environ, DEMO_MODE="1"),
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        for change in (patch.dict(os.environ, DEMO_MODE="1", HISTORY_DB_PATH=os.path.join(temp.name, "history.sqlite3")),
                        patch.object(fake_router, "_instance", self.router)):
             change.start()
             self.addCleanup(change.stop)

@@ -18,6 +18,15 @@ dari dashboard web — tanpa harus buka Winbox.
 - 🎨 **Template Login Hotspot** — unduh `login.html` modern & ringan (satu file, dua tab: Username & Voucher) lengkap dengan pratinjau.
 - 🎟 **Generator Voucher Hotspot** — buat 1–100 voucher sekaligus (username = password = kode acak), profile, masa aktif (mulai login pertama via `limit-uptime`), harga; lalu **cetak siap PDF (A4)** dengan pengaturan kolom, baris, margin, dan jarak kartu. Voucher yang batas waktu online-nya habis **dihapus otomatis** oleh agent router (sekali pakai).
 
+## Riwayat Pelanggan (lokal)
+
+Menu **Riwayat Pelanggan** mencakup dua tab, difilter berdasarkan layanan, periode, dan nama pelanggan:
+- **Riwayat Sesi**: PPPoE dan Hotspot, mulai/perkiraan mulai dari uptime, terakhir terlihat, putus terdeteksi, durasi minimal, serta status pemantauan. Aplikasi mengambil snapshot sesi aktif melalui API router setiap 60 detik selama server berjalan, menggunakan satu koneksi per putaran. Ini bukan accounting RADIUS: sesi yang seluruhnya terjadi di antara dua snapshot atau saat aplikasi mati mungkin terlewat; kegagalan koneksi tidak dianggap logout. Status lama ditandai tidak diketahui.
+- **Perubahan Akun**: tindakan administrasi yang berhasil melalui MikroManager (buat/ubah/hapus, aktif/nonaktif, reset password tanpa nilainya, masa aktif, putus sesi berdasarkan ID sesi dan jumlah voucher yang terkonfirmasi). Aktivitas dari Winbox, agent router yang berjalan sendiri, atau aplikasi lain tidak tercatat sebagai perubahan admin.
+- Penyimpanan SQLite otomatis di `customer_history.sqlite3` di samping .env, terpisah menurut endpoint router (host/port) dan mode Demo. Jika router diganti tetapi host/port tetap sama, gunakan file berbeda dengan `HISTORY_DB_PATH`. Ubah lokasi database dengan variabel tersebut bila folder aplikasi tidak dapat ditulis. File riwayat tidak diunggah ke Cloudflare dan diabaikan Git; simpan dan cadangkan secara aman (tutup aplikasi sebelum menyalin file). Riwayat belum dihapus otomatis, sehingga pemilik dapat menentukan kebijakan retensinya.
+- Tidak menyimpan password, isi browsing, IP/MAC, atau catatan pelanggan. Nama akun Hotspot yang merupakan kode voucher (atau tidak dapat diverifikasi) diberi label tersamarkan; pencatatan batch hanya menyimpan jumlah yang berhasil, bukan kode. Username biasa dan nama admin tetap tercatat; gunakan hanya untuk administrasi pelanggan yang sah.
+- Mulai merekam saat versi ini dijalankan. Tidak menarik atau merekonstruksi riwayat sebelum versi ini. Tidak perlu memasang/mengubah script, firewall, scheduler, atau konfigurasi RouterOS.
+
 ## Masa Aktif Otomatis (gaya Mikhmon — ditegakkan di ROUTER)
 
 Aplikasi ini **kontroler tipis** seperti Mikhmon: **server tidak menyimpan/menegakkan masa aktif.**

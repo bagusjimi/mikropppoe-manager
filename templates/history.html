@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}Riwayat Pelanggan — Mikro Manager{% endblock %}
+{% block heading %}Riwayat Pelanggan{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <button class="btn tab-btn active" id="tab-sessions" type="button">🕘 Riwayat Sesi</button>
+  <button class="btn tab-btn" id="tab-changes" type="button">📋 Perubahan Akun</button>
+  <span style="flex:1"></span>
+  <button class="btn" id="history-reload" type="button">↻ Muat Ulang</button>
+</div>
+<div class="panel" style="padding:16px;margin-bottom:14px">
+  <p id="history-note" style="margin:0 0 10px;line-height:1.5">Sesi terdeteksi setiap 60 detik selama aplikasi berjalan. Waktu putus adalah saat sesi tidak terlihat lagi, bukan logout persis.</p>
+  <small id="history-status" role="status">Memuat status pemantauan…</small>
+  <form id="history-filter" class="toolbar" style="margin-top:14px;margin-bottom:0">
+    <label>Layanan <select id="history-service"><option value="">Semua</option><option value="pppoe">PPPoE</option><option value="hotspot">Hotspot</option></select></label>
+    <label>Periode <select id="history-days"><option value="7">7 hari</option><option value="30" selected>30 hari</option><option value="90">90 hari</option><option value="0">Semua</option></select></label>
+    <label>Pelanggan <input type="search" id="history-query" placeholder="Cari nama / label" maxlength="200"></label>
+    <button class="btn primary" type="submit">Cari</button>
+  </form>
+</div>
+<div class="panel" style="overflow-x:auto">
+  <table><thead id="history-head"></thead><tbody id="history-body"></tbody></table>
+</div>
+<div class="toolbar" style="justify-content:flex-end;margin-top:12px">
+  <button class="btn" type="button" id="history-prev" disabled>← Sebelumnya</button>
+  <span id="history-page">Halaman 1</span>
+  <button class="btn" type="button" id="history-next" disabled>Berikutnya →</button>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  let kind = "sessions", page = 1, seq = 0, hasMore = false;
+  const $ = (id) => document.getElementById(id);
+  const actions = {
+    buat_akun:"Buat akun", ubah_akun:"Ubah akun", hapus_akun:"Hapus akun",
+    aktifkan:"Aktifkan", nonaktifkan:"Nonaktifkan", reset_password:"Reset password",
+    set_masa_aktif:"Atur masa aktif", perpanjang:"Perpanjang", hapus_masa_aktif:"Hapus masa aktif",
+    buat_voucher:"Buat voucher", putus_sesi:"Putus sesi"
+  };
+  function stamp(ts) {
+    return ts == null ? "–" : new Date(ts * 1000).toLocaleString("id-ID");
+  }
+  function duration(seconds) {
+    seconds = Math.max(0, seconds);
+    const days = Math.floor(seconds / 86400), h = Math.floor(seconds % 86400 / 3600);
+    const m = Math.floor(seconds % 3600 / 60), s = seconds % 60;
+    return (days ? days + "h " : "") + h + "j " + m + "m " + s + "d";
+  }
+  function row(parent, values, tag = "td") {
+    const tr = document.createElement("tr");
+    for (const val of values) {
+      const cell = document.createElement(tag);
+      cell.textContent = val == null ? "–" : String(val);
+      tr.appendChild(cell);
+    }
+    parent.appendChild(tr);
+  }
+  function empty(msg, cols) {
+    $("history-body").replaceChildren();
+    const tr = document.createElement("tr"), td = document.createElement("td");
+    td.colSpan = cols; td.className = "empty"; td.textContent = msg;
+    tr.appendChild(td); $("history-body").appendChild(tr);
+  }
+  function fresh(p, interval) {
+    return p && p.ok && p.last_success != null && Date.now()/1000 - p.last_success <= interval * 2 + 15;
+  }
+  function draw(data) {
+    const cols = kind === "sessions"
+      ? ["Layanan","Pelanggan","Mulai / terdeteksi","Terakhir terlihat","Putus terdeteksi","Durasi (min.)","Status"]
+      : ["Waktu","Layanan","Pelanggan","Tindakan","Admin","Keterangan"];
+    $("history-head").replaceChildren(); row($("history-head"), cols, "th");
+    $("history-body").replaceChildren();
+    const status = new Map(data.poll_status.map(p => [p.service, p]));
+    $("history-status").textContent = ["pppoe","hotspot"].map(s => {
+      const p = status.get(s);
+      return s.toUpperCase() + ": " + (fresh(p, data.poll_interval) ? "terpantau" : "belum/putus terpantau")
+        + (p && p.last_success != null ? " (terakhir " + stamp(p.last_success) + ")" : "");
+    }).join(" · ");
+    if (!data.items.length) empty("Belum ada riwayat untuk filter ini.", cols.length);
+    else for (const item of data.items) {
+      if (kind === "sessions") {
+        const observed = item.ended_at != null ? "Putus terdeteksi"
+          : (fresh(status.get(item.service), data.poll_interval) ? "Terlihat online" : "Status tidak diketahui");
+        row($("history-body"), [
+          item.service.toUpperCase(), item.customer,
+          stamp(item.started_at) + (item.start_estimated ? " (perkiraan)" : " (terlihat)"),
+          stamp(item.last_seen), stamp(item.ended_at), duration(item.last_seen - item.started_at), observed
+        ]);
+      } else {
+        row($("history-body"), [stamp(item.created_at), item.service.toUpperCase(), item.customer,
+          actions[item.action] || item.action, item.actor || "–", item.detail || "–"]);
+      }
+    }
+    $("history-page").textContent = "Halaman " + data.page;
+    hasMore = data.has_more;
+    $("history-prev").disabled = page <= 1; $("history-next").disabled = !hasMore;
+  }
+  async function load() {
+    const requestId = ++seq;
+    const params = new URLSearchParams({kind, page, service:$("history-service").value,
+      days:$("history-days").value, q:$("history-query").value.trim()});
+    $("history-prev").disabled = true; $("history-next").disabled = true;
+    try {
+      const result = await api("/api/history?" + params);
+      if (requestId !== seq) return;
+      draw(result.data);
+    } catch(e) {
+      if (requestId !== seq) return;
+      $("history-status").textContent = e.message;
+      empty("Tidak dapat memuat riwayat lokal.", kind === "sessions" ? 7 : 6);
+      toast(e.message, "error");
+    }
+  }
+  function setKind(k) {
+    kind = k; page = 1;
+    $("tab-sessions").classList.toggle("active", k === "sessions");
+    $("tab-changes").classList.toggle("active", k === "changes");
+    $("history-note").textContent = k === "sessions"
+      ? "Sesi terdeteksi setiap 60 detik selama aplikasi berjalan. Durasi adalah batas minimal berdasarkan pengamatan; waktu putus bukan waktu logout persis. Sesi singkat mungkin terlewat."
+      : "Perubahan akun yang berhasil melalui MikroManager dicatat. Aksi langsung lewat Winbox / script router tidak tercatat; password dan kode voucher tidak disimpan.";
+    load();
+  }
+  $("tab-sessions").onclick = () => setKind("sessions");
+  $("tab-changes").onclick = () => setKind("changes");
+  $("history-filter").onsubmit = (e) => { e.preventDefault(); page = 1; load(); };
+  $("history-reload").onclick = load;
+  $("history-prev").onclick = () => { if (page > 1) { page--; load(); } };
+  $("history-next").onclick = () => { if (hasMore) { page++; load(); } };
+  setKind("sessions");
+</script>
+{% endblock %}
